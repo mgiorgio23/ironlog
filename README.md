@@ -1,6 +1,9 @@
 # IronLog
 
-A clean, native **iOS-only** workout tracker built with **SwiftUI** and **SwiftData** (iOS 17+).
+A clean, native **iOS-only** workout tracker built with **SwiftUI** and **SwiftData** (iOS 17+), plus a zero-dependency installable **PWA** you can use right now on your iPhone.
+
+## Use on iPhone Right Now (Free, Saves Locally)
+Open **[https://mgiorgio23.github.io/ironlog/](https://mgiorgio23.github.io/ironlog/)** in Safari, then tap **Share → Add to Home Screen**. All workouts save persistently on your device via `localStorage` and work offline via the service worker in `web/`.
 
 ## Features (v1)
 - **Live Workout Logger:** Start an empty workout or repeat a previous session in one tap. Log sets, reps, weight, set types (Warm-up, Working, Drop, Failure), and notes with a live elapsed timer, volume counter, haptic checkmarks, and a floating resume mini-bar.

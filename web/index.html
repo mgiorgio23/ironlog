@@ -1,0 +1,1578 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="IronLog" />
+  <meta name="theme-color" content="#FF5A1F" />
+  <title>IronLog — Workout Tracker</title>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
+  <div id="app" class="max-w-xl mx-auto min-h-full relative pb-28">
+    <!-- Sticky Header -->
+    <header id="header" class="sticky top-0 z-20 bg-[var(--background)]/95 backdrop-blur-md border-b border-[var(--border)] px-4 pt-3 pb-2.5 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div id="header-back" class="hidden"></div>
+        <h1 id="header-title" class="text-xl font-bold tracking-tight truncate">IronLog</h1>
+      </div>
+      <div id="header-actions" class="flex items-center gap-2 shrink-0"></div>
+    </header>
+
+    <!-- Main Scrollable Content -->
+    <main id="content" class="px-4 py-4 space-y-5"></main>
+
+    <!-- Floating Active Workout Mini-Bar -->
+    <div id="mini-bar" class="hidden fixed left-0 right-0 z-30 px-3 pointer-events-none" style="bottom: calc(4.25rem + env(safe-area-inset-bottom));">
+      <button onclick="openActiveWorkout()" class="pointer-events-auto max-w-xl mx-auto w-full flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-2xl bg-[var(--card)] border shadow-lg" style="border-color: var(--iron-accent-border);">
+        <div class="flex items-center gap-2.5 min-w-0 text-left">
+          <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background: var(--iron-accent);"></span>
+          <div class="min-w-0">
+            <div id="mini-title" class="text-sm font-semibold truncate">Workout</div>
+            <div id="mini-stats" class="text-xs text-[var(--muted-foreground)] tabular truncate">0:00 • 0 sets • 0 lb</div>
+          </div>
+        </div>
+        <span class="text-xs font-semibold text-white px-3 py-1.5 rounded-full shrink-0 flex items-center gap-1" style="background: var(--iron-accent);">
+          Resume
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m18 15-6-6-6 6"/></svg>
+        </span>
+      </button>
+    </div>
+
+    <!-- Bottom Tab Bar -->
+    <nav id="tab-bar" class="fixed bottom-0 left-0 right-0 z-30 bg-[var(--background)]/95 backdrop-blur-md border-t border-[var(--border)] safe-pb">
+      <div class="max-w-xl mx-auto grid grid-cols-3 pt-1.5 px-2">
+        <button data-tab="workout" onclick="switchTab('workout')" class="tab-btn flex flex-col items-center gap-1 py-1 text-xs font-semibold">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.4 14.4 9.6 9.6"/><path d="M18.657 21.485a2 2 0 1 1-2.829-2.828l-1.767 1.768a2 2 0 1 1-2.829-2.829l6.364-6.364a2 2 0 1 1 2.829 2.829l-1.768 1.767a2 2 0 1 1 2.828 2.829z"/><path d="m21.5 21.5-1.4-1.4"/><path d="M3.9 3.9 2.5 2.5"/><path d="M6.404 12.768a2 2 0 1 1-2.829-2.829l1.768-1.767a2 2 0 1 1-2.828-2.829l2.828-2.828a2 2 0 1 1 2.829 2.828l1.767-1.768a2 2 0 1 1 2.829 2.829z"/></svg>
+          <span>Workout</span>
+        </button>
+        <button data-tab="history" onclick="switchTab('history')" class="tab-btn flex flex-col items-center gap-1 py-1 text-xs font-semibold">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg>
+          <span>History</span>
+        </button>
+        <button data-tab="exercises" onclick="switchTab('exercises')" class="tab-btn flex flex-col items-center gap-1 py-1 text-xs font-semibold">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M12 11h4"/><path d="M12 16h4"/><path d="M8 11h.01"/><path d="M8 16h.01"/></svg>
+          <span>Exercises</span>
+        </button>
+      </div>
+    </nav>
+
+    <!-- Full-Screen / Sheet Modal Container -->
+    <div id="modal-root" class="hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-[2px] flex items-end sm:items-center justify-center">
+      <div id="modal-panel" class="w-full max-w-xl bg-[var(--background)] border border-[var(--border)] rounded-t-3xl sm:rounded-3xl shadow-2xl flex flex-col overflow-hidden" style="max-height: 92vh;">
+        <div id="modal-header" class="flex items-center justify-between gap-2 px-4 py-3 border-b border-[var(--border)] shrink-0"></div>
+        <div id="modal-body" class="overflow-y-auto px-4 py-4 space-y-4 flex-1"></div>
+        <div id="modal-footer" class="hidden px-4 py-3 border-t border-[var(--border)] shrink-0 safe-pb"></div>
+      </div>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="hidden fixed top-16 left-1/2 -translate-x-1/2 z-[60] px-4 py-2 rounded-full bg-[var(--card)] border border-[var(--border)] shadow-lg text-xs font-semibold"></div>
+  </div>
+
+<script>
+(() => {
+  'use strict';
+
+  const STORAGE_KEY = 'ironlog_state_v1';
+  const LB_PER_KG = 2.2046226218;
+
+  const MUSCLE_GROUPS = [
+    { id: 'chest', name: 'Chest', color: '#f97316' },
+    { id: 'back', name: 'Back', color: '#3b82f6' },
+    { id: 'shoulders', name: 'Shoulders', color: '#6366f1' },
+    { id: 'biceps', name: 'Biceps', color: '#a855f7' },
+    { id: 'triceps', name: 'Triceps', color: '#ec4899' },
+    { id: 'quads', name: 'Quads', color: '#22c55e' },
+    { id: 'hamstrings', name: 'Hamstrings', color: '#14b8a6' },
+    { id: 'glutes', name: 'Glutes', color: '#ef4444' },
+    { id: 'calves', name: 'Calves', color: '#10b981' },
+    { id: 'core', name: 'Core', color: '#eab308' },
+    { id: 'cardio', name: 'Cardio', color: '#06b6d4' },
+    { id: 'fullBody', name: 'Full Body', color: '#FF5A1F' },
+  ];
+  const MG_MAP = Object.fromEntries(MUSCLE_GROUPS.map(m => [m.id, m]));
+
+  const EQUIPMENT_OPTIONS = [
+    'Barbell', 'Dumbbell', 'Machine', 'Cable', 'Bodyweight',
+    'Kettlebell', 'EZ Bar', 'Smith Machine', 'Band', 'Cardio'
+  ];
+
+  const SET_TYPES = [
+    { id: 'working', name: 'Working', badge: null, countsVolume: true },
+    { id: 'warmup', name: 'Warm-up', badge: 'W', countsVolume: false },
+    { id: 'drop', name: 'Drop Set', badge: 'D', countsVolume: true },
+    { id: 'failure', name: 'Failure', badge: 'F', countsVolume: true },
+  ];
+
+  const SEED_EXERCISES = [
+    // Chest
+    ['Bench Press', 'chest', 'Barbell'],
+    ['Incline Dumbbell Press', 'chest', 'Dumbbell'],
+    ['Dumbbell Fly', 'chest', 'Dumbbell'],
+    ['Cable Crossover', 'chest', 'Cable'],
+    ['Push-Up', 'chest', 'Bodyweight'],
+    ['Chest Dip', 'chest', 'Bodyweight'],
+    // Back
+    ['Pull-Up', 'back', 'Bodyweight'],
+    ['Barbell Row', 'back', 'Barbell'],
+    ['Lat Pulldown', 'back', 'Cable'],
+    ['Seated Cable Row', 'back', 'Cable'],
+    ['Single-Arm Dumbbell Row', 'back', 'Dumbbell'],
+    ['Deadlift', 'back', 'Barbell'],
+    // Shoulders
+    ['Overhead Press', 'shoulders', 'Barbell'],
+    ['Seated Dumbbell Press', 'shoulders', 'Dumbbell'],
+    ['Lateral Raise', 'shoulders', 'Dumbbell'],
+    ['Face Pull', 'shoulders', 'Cable'],
+    ['Rear Delt Fly', 'shoulders', 'Dumbbell'],
+    // Biceps
+    ['Barbell Curl', 'biceps', 'Barbell'],
+    ['Dumbbell Hammer Curl', 'biceps', 'Dumbbell'],
+    ['Incline Dumbbell Curl', 'biceps', 'Dumbbell'],
+    ['Cable Curl', 'biceps', 'Cable'],
+    // Triceps
+    ['Triceps Pushdown', 'triceps', 'Cable'],
+    ['Overhead Triceps Extension', 'triceps', 'Cable'],
+    ['Skull Crusher', 'triceps', 'EZ Bar'],
+    ['Close-Grip Bench Press', 'triceps', 'Barbell'],
+    // Quads
+    ['Back Squat', 'quads', 'Barbell'],
+    ['Leg Press', 'quads', 'Machine'],
+    ['Bulgarian Split Squat', 'quads', 'Dumbbell'],
+    ['Leg Extension', 'quads', 'Machine'],
+    ['Walking Lunge', 'quads', 'Dumbbell'],
+    // Hamstrings
+    ['Romanian Deadlift', 'hamstrings', 'Barbell'],
+    ['Lying Leg Curl', 'hamstrings', 'Machine'],
+    ['Seated Leg Curl', 'hamstrings', 'Machine'],
+    // Glutes
+    ['Hip Thrust', 'glutes', 'Barbell'],
+    ['Cable Kickback', 'glutes', 'Cable'],
+    // Calves
+    ['Standing Calf Raise', 'calves', 'Machine'],
+    ['Seated Calf Raise', 'calves', 'Machine'],
+    // Core
+    ['Plank', 'core', 'Bodyweight'],
+    ['Hanging Leg Raise', 'core', 'Bodyweight'],
+    ['Cable Crunch', 'core', 'Cable'],
+    // Cardio
+    ['Treadmill Run', 'cardio', 'Cardio'],
+    ['Rowing Machine', 'cardio', 'Cardio'],
+    ['Assault Bike', 'cardio', 'Cardio'],
+  ];
+
+  // Utility helpers
+  const uid = () => 'id_' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[c]));
+
+  function convertWeight(val, from, to) {
+    if (from === to) return val;
+    return from === 'lb' ? val / LB_PER_KG : val * LB_PER_KG;
+  }
+
+  function fmtNum(val) {
+    const r = Math.round(val * 10) / 10;
+    return r % 1 === 0 ? String(Math.round(r)) : r.toFixed(1);
+  }
+
+  function fmtVolume(vol, unit) {
+    const v = Math.max(0, vol);
+    if (v >= 10000) return `${(v / 1000).toFixed(1)}k ${unit}`;
+    return `${fmtNum(v)} ${unit}`;
+  }
+
+  function fmtElapsed(ms) {
+    const total = Math.max(0, Math.floor(ms / 1000));
+    const h = Math.floor(total / 3600);
+    const m = Math.floor((total % 3600) / 60);
+    const s = total % 60;
+    const pad = n => String(n).padStart(2, '0');
+    return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`;
+  }
+
+  function fmtShortDuration(ms) {
+    const totalMin = Math.max(1, Math.floor(ms / 60000));
+    const h = Math.floor(totalMin / 60);
+    const m = totalMin % 60;
+    if (h > 0) return m > 0 ? `${h}h ${m}m` : `${h}h`;
+    return `${m}m`;
+  }
+
+  function fmtDayShort(iso) {
+    return new Date(iso).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+  }
+
+  function fmtWorkoutDate(iso) {
+    return new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+  }
+
+  function fmtMonthTitle(iso) {
+    return new Date(iso).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+  }
+
+  function defaultWorkoutTitle() {
+    const h = new Date().getHours();
+    if (h >= 4 && h < 12) return 'Morning Workout';
+    if (h >= 12 && h < 17) return 'Afternoon Workout';
+    if (h >= 17 && h < 22) return 'Evening Workout';
+    return 'Late Night Workout';
+  }
+
+  function estimate1RM(weight, reps) {
+    if (weight <= 0 || reps <= 0) return 0;
+    if (reps === 1) return weight;
+    return weight * (1 + reps / 30);
+  }
+
+  function entryCompletedSets(entry) {
+    return entry.sets.filter(s => s.isCompleted);
+  }
+
+  function entryVolume(entry, unit) {
+    return entry.sets.reduce((acc, s) => {
+      if (!s.isCompleted || s.setType === 'warmup') return acc;
+      return acc + convertWeight(s.weight, s.unit, unit) * Math.max(0, s.reps);
+    }, 0);
+  }
+
+  function entryBestSet(entry, unit) {
+    let best = null;
+    let bestRM = -1;
+    for (const s of entry.sets) {
+      if (!s.isCompleted || s.reps <= 0) continue;
+      const w = convertWeight(s.weight, s.unit, unit);
+      const rm = estimate1RM(w, s.reps);
+      if (rm > bestRM) { bestRM = rm; best = { ...s, convertedWeight: w, e1rm: rm }; }
+    }
+    return best;
+  }
+
+  function workoutVolume(w, unit) {
+    return w.entries.reduce((acc, e) => acc + entryVolume(e, unit), 0);
+  }
+
+  function workoutCompletedSetCount(w) {
+    return w.entries.reduce((acc, e) => acc + entryCompletedSets(e).length, 0);
+  }
+
+  function workoutTotalSetCount(w) {
+    return w.entries.reduce((acc, e) => acc + e.sets.length, 0);
+  }
+
+  function workingSetLabel(entry, setObj) {
+    const type = SET_TYPES.find(t => t.id === setObj.setType);
+    if (type && type.badge) return type.badge;
+    let count = 0;
+    for (const s of entry.sets) {
+      if (s.setType !== 'warmup') count++;
+      if (s.id === setObj.id) return String(Math.max(1, count));
+    }
+    return '1';
+  }
+
+  function createDefaultState() {
+    const exercises = SEED_EXERCISES.map(([name, muscleGroup, equipment]) => ({
+      id: uid(),
+      name,
+      muscleGroup,
+      equipment,
+      notes: '',
+      isCustom: false,
+      isFavorite: false,
+    }));
+
+    const findEx = name => exercises.find(e => e.name === name);
+    const twoDaysAgo = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000);
+    const twoDaysAgoEnd = new Date(twoDaysAgo.getTime() + 48 * 60 * 1000);
+    const bench = findEx('Bench Press');
+    const ohp = findEx('Overhead Press');
+    const pushdown = findEx('Triceps Pushdown');
+
+    const sampleWorkout = {
+      id: uid(),
+      title: 'Push Day (Sample)',
+      startedAt: twoDaysAgo.toISOString(),
+      completedAt: twoDaysAgoEnd.toISOString(),
+      notes: 'Felt strong on the top bench sets. Tap Repeat to use this as a starter!',
+      entries: [
+        {
+          id: uid(),
+          exerciseId: bench.id,
+          nameSnapshot: bench.name,
+          muscleGroupSnapshot: bench.muscleGroup,
+          notes: '',
+          sets: [
+            { id: uid(), weight: 135, unit: 'lb', reps: 10, setType: 'warmup', isCompleted: true },
+            { id: uid(), weight: 185, unit: 'lb', reps: 5, setType: 'working', isCompleted: true },
+            { id: uid(), weight: 185, unit: 'lb', reps: 5, setType: 'working', isCompleted: true },
+            { id: uid(), weight: 185, unit: 'lb', reps: 5, setType: 'working', isCompleted: true },
+          ],
+        },
+        {
+          id: uid(),
+          exerciseId: ohp.id,
+          nameSnapshot: ohp.name,
+          muscleGroupSnapshot: ohp.muscleGroup,
+          notes: '',
+          sets: [
+            { id: uid(), weight: 95, unit: 'lb', reps: 8, setType: 'working', isCompleted: true },
+            { id: uid(), weight: 95, unit: 'lb', reps: 8, setType: 'working', isCompleted: true },
+          ],
+        },
+        {
+          id: uid(),
+          exerciseId: pushdown.id,
+          nameSnapshot: pushdown.name,
+          muscleGroupSnapshot: pushdown.muscleGroup,
+          notes: '',
+          sets: [
+            { id: uid(), weight: 60, unit: 'lb', reps: 12, setType: 'working', isCompleted: true },
+            { id: uid(), weight: 65, unit: 'lb', reps: 10, setType: 'working', isCompleted: true },
+          ],
+        },
+      ],
+    };
+
+    return {
+      weightUnit: 'lb',
+      exercises,
+      workouts: [sampleWorkout],
+      activeWorkout: null,
+    };
+  }
+
+  let storageAvailable = true;
+  function loadState() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && Array.isArray(parsed.exercises) && Array.isArray(parsed.workouts)) {
+          return parsed;
+        }
+      }
+    } catch {
+      storageAvailable = false;
+    }
+    return createDefaultState();
+  }
+
+  let state = loadState();
+  function saveState() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch {
+      storageAvailable = false;
+    }
+  }
+
+  // Navigation & UI state
+  let currentTab = 'workout';
+  let historyDetailId = null;
+  let exerciseDetailId = null;
+  let historySearch = '';
+  let exerciseSearch = '';
+  let exerciseFilter = 'all';
+  let activeModal = null; // 'activeWorkout' | 'exercisePicker' | 'addExercise' | 'settings' | 'summary' | 'confirmDiscard' | 'confirmFinish'
+  let pickerSearch = '';
+  let pickerGroup = null;
+  let pickerSelected = new Set();
+  let lastSummary = null;
+  let expandedNotes = new Set();
+  let addExerciseCallback = null;
+  let toastTimer = null;
+
+  function showToast(msg) {
+    const el = document.getElementById('toast');
+    el.textContent = msg;
+    el.classList.remove('hidden');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.add('hidden'), 2200);
+  }
+
+  function findExercise(id, nameFallback) {
+    return state.exercises.find(e => e.id === id)
+      || (nameFallback ? state.exercises.find(e => e.name.toLowerCase() === nameFallback.toLowerCase()) : null);
+  }
+
+  function previousSetsFor(name, exerciseId, excludeWorkoutId) {
+    const completed = [...state.workouts]
+      .filter(w => w.completedAt && w.id !== excludeWorkoutId)
+      .sort((a, b) => new Date(b.completedAt) - new Date(a.completedAt));
+    for (const w of completed) {
+      const entry = w.entries.find(e =>
+        (exerciseId && e.exerciseId === exerciseId) ||
+        e.nameSnapshot.toLowerCase() === name.toLowerCase()
+      );
+      if (entry) {
+        const done = entry.sets.filter(s => s.isCompleted);
+        if (done.length) return done;
+      }
+    }
+    return [];
+  }
+
+  function mgBadge(mgId) {
+    const mg = MG_MAP[mgId] || MG_MAP.fullBody;
+    return `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold" style="color:${mg.color}; background:${mg.color}22;">${esc(mg.name)}</span>`;
+  }
+
+  function metricCard(title, value, color) {
+    return `
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-3 min-w-0">
+        <div class="flex items-center gap-1.5 text-xs font-medium text-[var(--muted-foreground)] truncate">
+          <span class="w-2 h-2 rounded-full shrink-0" style="background:${color};"></span>
+          <span class="truncate">${esc(title)}</span>
+        </div>
+        <div class="text-lg font-bold tabular mt-1 truncate">${esc(value)}</div>
+      </div>`;
+  }
+
+  // Rendering: Main Tabs
+  function render() {
+    renderTabBar();
+    renderHeader();
+    renderContent();
+    renderMiniBar();
+    renderModal();
+  }
+
+  function renderTabBar() {
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      const active = btn.dataset.tab === currentTab;
+      btn.style.color = active ? 'var(--iron-accent)' : 'var(--muted-foreground)';
+    });
+  }
+
+  function renderHeader() {
+    const titleEl = document.getElementById('header-title');
+    const backEl = document.getElementById('header-back');
+    const actionsEl = document.getElementById('header-actions');
+    backEl.classList.add('hidden');
+    backEl.innerHTML = '';
+    actionsEl.innerHTML = '';
+
+    if (currentTab === 'workout') {
+      titleEl.textContent = 'IronLog';
+      actionsEl.innerHTML = `
+        <button onclick="openSettings()" class="p-2 rounded-xl hover:bg-[var(--card)] text-[var(--foreground)]" aria-label="Settings">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        </button>`;
+    } else if (currentTab === 'history') {
+      if (historyDetailId) {
+        const w = state.workouts.find(x => x.id === historyDetailId);
+        titleEl.textContent = w ? 'Workout Summary' : 'History';
+        backEl.classList.remove('hidden');
+        backEl.innerHTML = `<button onclick="closeHistoryDetail()" class="p-1.5 -ml-1.5 rounded-xl hover:bg-[var(--card)]" aria-label="Back">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+        </button>`;
+        if (w) {
+          actionsEl.innerHTML = `<button onclick="deleteHistoryWorkout('${w.id}')" class="p-2 rounded-xl text-red-500 hover:bg-[var(--card)]" aria-label="Delete workout">
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
+          </button>`;
+        }
+      } else {
+        titleEl.textContent = 'History';
+      }
+    } else if (currentTab === 'exercises') {
+      if (exerciseDetailId) {
+        const ex = state.exercises.find(x => x.id === exerciseDetailId);
+        titleEl.textContent = ex ? ex.name : 'Exercises';
+        backEl.classList.remove('hidden');
+        backEl.innerHTML = `<button onclick="closeExerciseDetail()" class="p-1.5 -ml-1.5 rounded-xl hover:bg-[var(--card)]" aria-label="Back">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+        </button>`;
+      } else {
+        titleEl.textContent = 'Exercises';
+        actionsEl.innerHTML = `<button onclick="openAddExercise(false)" class="px-3 py-1.5 rounded-full text-xs font-semibold text-white flex items-center gap-1" style="background: var(--iron-accent);">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 5v14M5 12h14"/></svg>New
+        </button>`;
+      }
+    }
+  }
+
+  function renderContent() {
+    const el = document.getElementById('content');
+    if (currentTab === 'workout') el.innerHTML = renderWorkoutTab();
+    else if (currentTab === 'history') el.innerHTML = historyDetailId ? renderHistoryDetail(historyDetailId) : renderHistoryTab();
+    else if (currentTab === 'exercises') el.innerHTML = exerciseDetailId ? renderExerciseDetail(exerciseDetailId) : renderExercisesTab();
+  }
+
+  function renderWorkoutTab() {
+    const unit = state.weightUnit;
+    const weekAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
+    const completed = [...state.workouts]
+      .filter(w => w.completedAt)
+      .sort((a, b) => new Date(b.completedAt) - new Date(a.completedAt));
+    const thisWeek = completed.filter(w => new Date(w.completedAt).getTime() >= weekAgo);
+    const setsWeek = thisWeek.reduce((acc, w) => acc + workoutCompletedSetCount(w), 0);
+    const volWeek = thisWeek.reduce((acc, w) => acc + workoutVolume(w, unit), 0);
+
+    const primaryBtn = state.activeWorkout
+      ? `<button onclick="openActiveWorkout()" class="w-full text-left p-4 rounded-2xl text-white flex items-center justify-between gap-3 shadow-md" style="background: var(--iron-accent);">
+          <div class="min-w-0">
+            <div class="text-xs font-semibold uppercase tracking-wide opacity-90">Workout in Progress</div>
+            <div class="text-lg font-bold truncate mt-0.5">${esc(state.activeWorkout.title)}</div>
+            <div id="hero-active-stats" class="text-sm opacity-95 tabular mt-0.5">${fmtElapsed(Date.now() - new Date(state.activeWorkout.startedAt).getTime())} • ${workoutCompletedSetCount(state.activeWorkout)} sets logged</div>
+          </div>
+          <svg class="w-6 h-6 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+        </button>`
+      : `<button onclick="startEmptyWorkout()" class="w-full py-4 px-5 rounded-2xl text-white font-bold text-base flex items-center justify-center gap-2 shadow-md active:scale-[0.99] transition" style="background: var(--iron-accent);">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"/><path d="M12 8v8M8 12h8"/></svg>
+          Start Empty Workout
+        </button>`;
+
+    const storageNotice = !storageAvailable
+      ? `<div class="rounded-xl border border-[var(--border)] bg-[var(--card)] px-3 py-2 text-xs text-[var(--muted-foreground)]">Local storage is restricted in this viewer—changes stay active while this page is open. Use <strong>Settings → Export JSON</strong> to save backups.</div>`
+      : '';
+
+    const repeatCards = completed.length === 0
+      ? `<div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4">
+          <div class="text-sm font-semibold">No workouts logged yet</div>
+          <p class="text-xs text-[var(--muted-foreground)] mt-1">Start your first session above. Once finished, you can repeat any workout in one tap right here.</p>
+        </div>`
+      : completed.slice(0, 4).map(w => {
+          const preview = w.entries.slice(0, 3).map(e => e.nameSnapshot).join(' • ');
+          const dur = new Date(w.completedAt) - new Date(w.startedAt);
+          return `
+            <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-3.5 space-y-2">
+              <div class="flex items-start justify-between gap-2">
+                <div class="min-w-0">
+                  <div class="font-semibold text-sm truncate">${esc(w.title)}</div>
+                  <div class="text-xs text-[var(--muted-foreground)]">${fmtDayShort(w.completedAt)}</div>
+                </div>
+                <button onclick="repeatWorkout('${w.id}')" class="px-3 py-1 rounded-full text-xs font-semibold shrink-0" style="color: var(--iron-accent); background: var(--iron-accent-soft);">
+                  ${state.activeWorkout ? 'Resume' : 'Repeat'}
+                </button>
+              </div>
+              ${preview ? `<div class="text-xs text-[var(--muted-foreground)] truncate">${esc(preview)}</div>` : ''}
+              <div class="flex items-center gap-3 text-xs text-[var(--muted-foreground)] tabular">
+                <span>${fmtShortDuration(dur)}</span>
+                <span>•</span>
+                <span>${workoutCompletedSetCount(w)} sets</span>
+                <span>•</span>
+                <span>${fmtVolume(workoutVolume(w, unit), unit)}</span>
+              </div>
+            </div>`;
+        }).join('');
+
+    return `
+      ${storageNotice}
+      <section class="space-y-2.5">
+        <h2 class="text-sm font-semibold text-[var(--muted-foreground)]">Last 7 Days</h2>
+        <div class="grid grid-cols-3 gap-2.5">
+          ${metricCard('Workouts', String(thisWeek.length), '#FF5A1F')}
+          ${metricCard('Sets', String(setsWeek), '#16a34a')}
+          ${metricCard('Volume', fmtVolume(volWeek, unit), '#3b82f6')}
+        </div>
+      </section>
+
+      <section>${primaryBtn}</section>
+
+      <section class="space-y-2.5">
+        <h2 class="text-sm font-semibold text-[var(--muted-foreground)]">Quick Repeat</h2>
+        <div class="space-y-2.5">${repeatCards}</div>
+      </section>
+    `;
+  }
+
+  function renderHistoryTab() {
+    const unit = state.weightUnit;
+    const allCompleted = [...state.workouts]
+      .filter(w => w.completedAt)
+      .sort((a, b) => new Date(b.completedAt) - new Date(a.completedAt));
+
+    const q = historySearch.trim().toLowerCase();
+    const filtered = !q ? allCompleted : allCompleted.filter(w =>
+      w.title.toLowerCase().includes(q) ||
+      w.entries.some(e => e.nameSnapshot.toLowerCase().includes(q))
+    );
+
+    const searchBox = `
+      <div class="relative">
+        <svg class="w-4 h-4 text-[var(--muted-foreground)] absolute left-3 top-1/2 -translate-y-1/2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+        <input type="search" value="${esc(historySearch)}" oninput="onHistorySearch(this.value)" placeholder="Search workouts or exercises…"
+          class="w-full pl-9 pr-3 py-2.5 rounded-xl bg-[var(--card)] border border-[var(--border)] text-sm focus:outline-none focus:border-[#FF5A1F]" />
+      </div>`;
+
+    if (allCompleted.length === 0) {
+      return `${searchBox}
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-8 text-center space-y-2">
+          <div class="text-base font-semibold">No Workout History</div>
+          <p class="text-xs text-[var(--muted-foreground)]">Finished workouts will appear here with sets, reps, duration, and total volume.</p>
+        </div>`;
+    }
+
+    if (filtered.length === 0) {
+      return `${searchBox}
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-8 text-center text-sm text-[var(--muted-foreground)]">No workouts match "${esc(historySearch)}".</div>`;
+    }
+
+    const groups = new Map();
+    for (const w of filtered) {
+      const key = fmtMonthTitle(w.completedAt);
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(w);
+    }
+
+    let html = searchBox;
+    for (const [month, list] of groups.entries()) {
+      html += `<section class="space-y-2">
+        <h2 class="text-xs font-bold uppercase tracking-wider text-[var(--muted-foreground)] px-1">${esc(month)}</h2>
+        <div class="space-y-2">`;
+      for (const w of list) {
+        const dur = new Date(w.completedAt) - new Date(w.startedAt);
+        const summary = w.entries.slice(0, 4).map(e => `${entryCompletedSets(e).length}× ${e.nameSnapshot}`).join(' • ');
+        html += `
+          <button onclick="openHistoryDetail('${w.id}')" class="w-full text-left bg-[var(--card)] border border-[var(--border)] rounded-2xl p-3.5 space-y-1.5 hover:border-[#FF5A1F]/40 transition">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-semibold text-sm truncate">${esc(w.title)}</span>
+              <span class="text-xs text-[var(--muted-foreground)] shrink-0">${fmtDayShort(w.completedAt)}</span>
+            </div>
+            <div class="flex items-center gap-3 text-xs text-[var(--muted-foreground)] tabular">
+              <span>${fmtShortDuration(dur)}</span>
+              <span>•</span>
+              <span>${workoutCompletedSetCount(w)} sets</span>
+              <span>•</span>
+              <span>${fmtVolume(workoutVolume(w, unit), unit)}</span>
+            </div>
+            ${summary ? `<div class="text-xs text-[var(--muted-foreground)] opacity-80 truncate">${esc(summary)}</div>` : ''}
+          </button>`;
+      }
+      html += `</div></section>`;
+    }
+    return html;
+  }
+
+  function renderHistoryDetail(workoutId) {
+    const w = state.workouts.find(x => x.id === workoutId);
+    if (!w) return `<div class="text-sm text-[var(--muted-foreground)]">Workout not found.</div>`;
+    const unit = state.weightUnit;
+    const dur = new Date(w.completedAt) - new Date(w.startedAt);
+
+    const entryCards = w.entries.map(entry => {
+      const best = entryBestSet(entry, unit);
+      const rows = entry.sets.map(s => {
+        const wt = convertWeight(s.weight, s.unit, unit);
+        const vol = wt * Math.max(0, s.reps);
+        return `
+          <div class="flex items-center justify-between gap-2 py-1 text-sm tabular">
+            <div class="flex items-center gap-2.5">
+              <span class="w-6 h-6 rounded-md bg-[var(--background)] border border-[var(--border)] text-xs font-bold flex items-center justify-center">${esc(workingSetLabel(entry, s))}</span>
+              <span>${fmtNum(wt)} ${unit} × ${s.reps}</span>
+            </div>
+            <span class="text-xs text-[var(--muted-foreground)]">${s.isCompleted ? `${fmtNum(vol)} ${unit}` : 'Skipped'}</span>
+          </div>`;
+      }).join('');
+
+      return `
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-3.5 space-y-2">
+          <div class="flex items-start justify-between gap-2">
+            <div class="space-y-1">
+              <div class="font-semibold text-sm">${esc(entry.nameSnapshot)}</div>
+              ${mgBadge(entry.muscleGroupSnapshot)}
+            </div>
+            ${best ? `<div class="text-right shrink-0">
+              <div class="text-xs text-[var(--muted-foreground)]">Est. 1RM</div>
+              <div class="text-xs font-bold tabular" style="color: var(--iron-accent);">${fmtNum(best.e1rm)} ${unit}</div>
+            </div>` : ''}
+          </div>
+          ${entry.notes ? `<div class="text-xs text-[var(--muted-foreground)]">${esc(entry.notes)}</div>` : ''}
+          <div class="divide-y divide-[var(--border)]/60 pt-1">${rows}</div>
+        </div>`;
+    }).join('');
+
+    return `
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-3.5 space-y-2.5">
+        <input type="text" value="${esc(w.title)}" oninput="updateHistoryField('${w.id}', 'title', this.value)"
+          class="w-full text-lg font-bold bg-transparent focus:outline-none" />
+        <div class="text-xs text-[var(--muted-foreground)]">${fmtWorkoutDate(w.completedAt)}</div>
+        <textarea rows="2" oninput="updateHistoryField('${w.id}', 'notes', this.value)" placeholder="Notes…"
+          class="w-full text-xs p-2.5 rounded-xl bg-[var(--background)] border border-[var(--border)] focus:outline-none resize-none">${esc(w.notes)}</textarea>
+      </div>
+
+      <div class="grid grid-cols-3 gap-2.5">
+        ${metricCard('Duration', fmtShortDuration(dur), '#f97316')}
+        ${metricCard('Sets', String(workoutCompletedSetCount(w)), '#16a34a')}
+        ${metricCard('Volume', fmtVolume(workoutVolume(w, unit), unit), '#3b82f6')}
+      </div>
+
+      <div class="space-y-3">${entryCards}</div>
+
+      <button onclick="repeatWorkout('${w.id}')" class="w-full py-3.5 rounded-2xl text-white font-semibold text-sm" style="background: var(--iron-accent);">
+        Repeat This Workout
+      </button>`;
+  }
+
+  function renderExercisesTab() {
+    const q = exerciseSearch.trim().toLowerCase();
+    const filtered = [...state.exercises]
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .filter(ex => {
+        if (exerciseFilter === 'favorites' && !ex.isFavorite) return false;
+        if (exerciseFilter !== 'all' && exerciseFilter !== 'favorites' && ex.muscleGroup !== exerciseFilter) return false;
+        if (!q) return true;
+        return ex.name.toLowerCase().includes(q)
+          || ex.equipment.toLowerCase().includes(q)
+          || (MG_MAP[ex.muscleGroup]?.name || '').toLowerCase().includes(q);
+      });
+
+    const chip = (id, label) => {
+      const sel = exerciseFilter === id;
+      return `<button onclick="setExerciseFilter('${id}')" class="px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 transition"
+        style="${sel ? 'background: var(--iron-accent); color: #fff;' : 'background: var(--card); border: 1px solid var(--border);'}">${esc(label)}</button>`;
+    };
+
+    const list = filtered.length === 0
+      ? `<div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-8 text-center text-sm text-[var(--muted-foreground)]">No exercises match. Tap <strong>+ New</strong> to create one.</div>`
+      : `<div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl divide-y divide-[var(--border)] overflow-hidden">
+          ${filtered.map(ex => `
+            <div class="flex items-center justify-between gap-2 px-3.5 py-2.5">
+              <button onclick="openExerciseDetail('${ex.id}')" class="flex-1 min-w-0 text-left space-y-1">
+                <div class="text-sm font-medium truncate">${esc(ex.name)}</div>
+                <div class="flex items-center gap-2">
+                  ${mgBadge(ex.muscleGroup)}
+                  <span class="text-xs text-[var(--muted-foreground)]">${esc(ex.equipment)}</span>
+                </div>
+              </button>
+              <button onclick="toggleFavorite('${ex.id}')" class="p-2 shrink-0" aria-label="Toggle favorite">
+                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="${ex.isFavorite ? '#eab308' : 'none'}" stroke="${ex.isFavorite ? '#eab308' : 'currentColor'}" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+              </button>
+            </div>`).join('')}
+        </div>`;
+
+    return `
+      <div class="space-y-2.5">
+        <div class="relative">
+          <svg class="w-4 h-4 text-[var(--muted-foreground)] absolute left-3 top-1/2 -translate-y-1/2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          <input type="search" value="${esc(exerciseSearch)}" oninput="onExerciseSearch(this.value)" placeholder="Search exercises…"
+            class="w-full pl-9 pr-3 py-2.5 rounded-xl bg-[var(--card)] border border-[var(--border)] text-sm focus:outline-none focus:border-[#FF5A1F]" />
+        </div>
+        <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
+          ${chip('all', 'All')}
+          ${chip('favorites', 'Favorites')}
+          ${MUSCLE_GROUPS.map(m => chip(m.id, m.name)).join('')}
+        </div>
+      </div>
+      ${list}`;
+  }
+
+  function renderExerciseDetail(exId) {
+    const ex = state.exercises.find(x => x.id === exId);
+    if (!ex) return `<div class="text-sm text-[var(--muted-foreground)]">Exercise not found.</div>`;
+    const unit = state.weightUnit;
+
+    const history = [...state.workouts]
+      .filter(w => w.completedAt)
+      .sort((a, b) => new Date(b.completedAt) - new Date(a.completedAt))
+      .map(w => {
+        const entry = w.entries.find(e => e.exerciseId === ex.id || e.nameSnapshot.toLowerCase() === ex.name.toLowerCase());
+        if (!entry || entryCompletedSets(entry).length === 0) return null;
+        return { workout: w, entry };
+      }).filter(Boolean);
+
+    let bestAllTime = null;
+    for (const h of history) {
+      const b = entryBestSet(h.entry, unit);
+      if (b && (!bestAllTime || b.e1rm > bestAllTime.e1rm)) bestAllTime = b;
+    }
+
+    const histCards = history.length === 0
+      ? `<div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 text-xs text-[var(--muted-foreground)]">Log this exercise in a workout to see your past sets and estimated 1RM here.</div>`
+      : history.map(({ workout, entry }) => `
+          <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-3.5 space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-sm font-semibold truncate">${esc(workout.title)}</span>
+              <span class="text-xs text-[var(--muted-foreground)] shrink-0">${fmtDayShort(workout.completedAt)}</span>
+            </div>
+            <div class="space-y-1">
+              ${entryCompletedSets(entry).map(s => {
+                const wt = convertWeight(s.weight, s.unit, unit);
+                return `<div class="flex items-center gap-2.5 text-sm tabular">
+                  <span class="w-5 h-5 rounded bg-[var(--background)] border border-[var(--border)] text-xs font-bold flex items-center justify-center">${esc(workingSetLabel(entry, s))}</span>
+                  <span>${fmtNum(wt)} ${unit} × ${s.reps}</span>
+                </div>`;
+              }).join('')}
+            </div>
+          </div>`).join('');
+
+    return `
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-3.5 space-y-2.5">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            ${mgBadge(ex.muscleGroup)}
+            <span class="text-xs font-medium text-[var(--muted-foreground)]">${esc(ex.equipment)}</span>
+          </div>
+          <button onclick="toggleFavorite('${ex.id}')" class="p-1" aria-label="Toggle favorite">
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="${ex.isFavorite ? '#eab308' : 'none'}" stroke="${ex.isFavorite ? '#eab308' : 'currentColor'}" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+          </button>
+        </div>
+        <textarea rows="2" oninput="updateExerciseNotes('${ex.id}', this.value)" placeholder="Add form cues or equipment notes…"
+          class="w-full text-xs p-2.5 rounded-xl bg-[var(--background)] border border-[var(--border)] focus:outline-none resize-none">${esc(ex.notes)}</textarea>
+      </div>
+
+      <div class="grid grid-cols-3 gap-2.5">
+        ${metricCard('Sessions', String(history.length), '#3b82f6')}
+        ${metricCard('Best Set', bestAllTime ? `${fmtNum(bestAllTime.convertedWeight)}×${bestAllTime.reps}` : '—', '#f97316')}
+        ${metricCard('Est. 1RM', bestAllTime ? `${fmtNum(bestAllTime.e1rm)} ${unit}` : '—', '#16a34a')}
+      </div>
+
+      <section class="space-y-2.5">
+        <h2 class="text-sm font-semibold text-[var(--muted-foreground)]">History</h2>
+        ${histCards}
+      </section>
+
+      ${ex.isCustom ? `<button onclick="deleteCustomExercise('${ex.id}')" class="w-full py-2.5 rounded-xl text-sm font-medium text-red-500 border border-red-500/30 hover:bg-red-500/10">Delete Custom Exercise</button>` : ''}
+    `;
+  }
+
+  function renderMiniBar() {
+    const bar = document.getElementById('mini-bar');
+    if (state.activeWorkout && activeModal !== 'activeWorkout') {
+      bar.classList.remove('hidden');
+      document.getElementById('mini-title').textContent = state.activeWorkout.title || 'Workout';
+      updateLiveStatsDOM();
+    } else {
+      bar.classList.add('hidden');
+    }
+  }
+
+  function updateLiveStatsDOM() {
+    const w = state.activeWorkout;
+    if (!w) return;
+    const unit = state.weightUnit;
+    const elapsed = fmtElapsed(Date.now() - new Date(w.startedAt).getTime());
+    const sets = workoutCompletedSetCount(w);
+    const vol = fmtVolume(workoutVolume(w, unit), unit);
+
+    const miniStats = document.getElementById('mini-stats');
+    if (miniStats) miniStats.textContent = `${elapsed} • ${sets} sets • ${vol}`;
+
+    const heroStats = document.getElementById('hero-active-stats');
+    if (heroStats) heroStats.textContent = `${elapsed} • ${sets} sets logged`;
+
+    const activeTimer = document.getElementById('active-timer');
+    if (activeTimer) activeTimer.textContent = elapsed;
+    const activeSets = document.getElementById('active-sets');
+    if (activeSets) activeSets.textContent = `${sets} sets`;
+    const activeVol = document.getElementById('active-vol');
+    if (activeVol) activeVol.textContent = vol;
+  }
+
+  setInterval(updateLiveStatsDOM, 1000);
+
+  // Modal Rendering
+  function renderModal() {
+    const root = document.getElementById('modal-root');
+    const hdr = document.getElementById('modal-header');
+    const body = document.getElementById('modal-body');
+    const ftr = document.getElementById('modal-footer');
+
+    if (!activeModal) {
+      root.classList.add('hidden');
+      return;
+    }
+
+    root.classList.remove('hidden');
+    ftr.classList.add('hidden');
+    ftr.innerHTML = '';
+
+    if (activeModal === 'activeWorkout' && state.activeWorkout) {
+      const w = state.activeWorkout;
+      const unit = state.weightUnit;
+      hdr.innerHTML = `
+        <button onclick="minimizeWorkout()" class="p-1.5 rounded-xl hover:bg-[var(--card)]" aria-label="Minimize">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <span class="font-bold text-sm">Log Workout</span>
+        <button onclick="onFinishTapped()" class="px-3.5 py-1.5 rounded-full text-xs font-bold text-white" style="background: var(--iron-success);">Finish</button>`;
+
+      const entryHtml = w.entries.length === 0
+        ? `<div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-8 text-center space-y-1.5">
+            <div class="text-base font-semibold">Ready to lift</div>
+            <p class="text-xs text-[var(--muted-foreground)]">Add your first exercise below to log sets, reps, and weight.</p>
+          </div>`
+        : w.entries.map((entry, eIdx) => {
+            const prevSets = previousSetsFor(entry.nameSnapshot, entry.exerciseId, w.id);
+            const showNote = expandedNotes.has(entry.id) || !!entry.notes;
+            const setRows = entry.sets.map((s, sIdx) => {
+              const prev = prevSets[sIdx];
+              const wtVal = s.weight > 0 ? fmtNum(convertWeight(s.weight, s.unit, unit)) : '';
+              const repsVal = s.reps > 0 ? String(s.reps) : '';
+              const badge = workingSetLabel(entry, s);
+              const badgeStyle = s.setType === 'warmup'
+                ? 'color:#f97316; background:rgba(249,115,22,0.16);'
+                : s.setType === 'drop'
+                  ? 'color:#a855f7; background:rgba(168,85,247,0.16);'
+                  : s.setType === 'failure'
+                    ? 'color:#ef4444; background:rgba(239,68,68,0.16);'
+                    : 'background:var(--background); border:1px solid var(--border);';
+              const rowBg = s.isCompleted ? 'background: var(--iron-success-soft);' : '';
+              const prevText = prev ? `${fmtNum(convertWeight(prev.weight, prev.unit, unit))}×${prev.reps}` : '—';
+              return `
+                <div class="grid items-center gap-1.5 py-1 px-1 rounded-xl" style="grid-template-columns: 32px 1fr 68px 54px 36px 26px; ${rowBg}">
+                  <button onclick="cycleSetType('${entry.id}', '${s.id}')" class="w-8 h-8 rounded-lg text-xs font-bold tabular flex items-center justify-center" style="${badgeStyle}" title="Tap to change set type">${esc(badge)}</button>
+                  <button onclick="${prev ? `applyPrevious('${entry.id}', '${s.id}', ${prev.weight}, '${prev.unit}', ${prev.reps})` : ''}" class="text-xs tabular text-[var(--muted-foreground)] text-center truncate ${prev ? 'cursor-pointer hover:text-[var(--foreground)]' : 'opacity-50'}">${esc(prevText)}</button>
+                  <input type="text" inputmode="decimal" value="${esc(wtVal)}" placeholder="0"
+                    oninput="updateSetWeight('${entry.id}', '${s.id}', this.value)"
+                    class="w-full py-1.5 rounded-lg bg-[var(--background)] border border-[var(--border)] text-center text-sm font-semibold tabular focus:outline-none focus:border-[#FF5A1F]" />
+                  <input type="text" inputmode="numeric" value="${esc(repsVal)}" placeholder="0"
+                    oninput="updateSetReps('${entry.id}', '${s.id}', this.value)"
+                    class="w-full py-1.5 rounded-lg bg-[var(--background)] border border-[var(--border)] text-center text-sm font-semibold tabular focus:outline-none focus:border-[#FF5A1F]" />
+                  <button onclick="toggleSetComplete('${entry.id}', '${s.id}')" class="w-9 h-8 flex items-center justify-center rounded-lg" aria-label="Toggle set complete">
+                    ${s.isCompleted
+                      ? `<svg class="w-6 h-6" viewBox="0 0 24 24" fill="#16a34a" stroke="#fff" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>`
+                      : `<svg class="w-6 h-6 text-[var(--muted-foreground)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/></svg>`}
+                  </button>
+                  <button onclick="deleteSet('${entry.id}', '${s.id}')" class="w-6 h-6 flex items-center justify-center text-[var(--muted-foreground)] hover:text-red-500" aria-label="Delete set">
+                    <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M18 6 6 18M6 6l12 12"/></svg>
+                  </button>
+                </div>`;
+            }).join('');
+
+            return `
+              <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-3.5 space-y-2.5">
+                <div class="flex items-start justify-between gap-2">
+                  <div class="space-y-1 min-w-0">
+                    <div class="font-bold text-sm truncate" style="color: var(--iron-accent);">${esc(entry.nameSnapshot)}</div>
+                    ${mgBadge(entry.muscleGroupSnapshot)}
+                  </div>
+                  <div class="flex items-center gap-0.5 shrink-0">
+                    <button onclick="toggleEntryNote('${entry.id}')" class="p-1.5 rounded-lg text-[var(--muted-foreground)] hover:bg-[var(--background)]" title="Note">
+                      <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg>
+                    </button>
+                    ${eIdx > 0 ? `<button onclick="moveEntry('${entry.id}', -1)" class="p-1.5 rounded-lg text-[var(--muted-foreground)] hover:bg-[var(--background)]" title="Move up"><svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m18 15-6-6-6 6"/></svg></button>` : ''}
+                    ${eIdx < w.entries.length - 1 ? `<button onclick="moveEntry('${entry.id}', 1)" class="p-1.5 rounded-lg text-[var(--muted-foreground)] hover:bg-[var(--background)]" title="Move down"><svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg></button>` : ''}
+                    <button onclick="removeEntry('${entry.id}')" class="p-1.5 rounded-lg text-red-500 hover:bg-red-500/10" title="Remove">
+                      <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/></svg>
+                    </button>
+                  </div>
+                </div>
+                ${showNote ? `<textarea rows="1" oninput="updateEntryNote('${entry.id}', this.value)" placeholder="Exercise cues (grip, seat height…)" class="w-full text-xs p-2 rounded-xl bg-[var(--background)] border border-[var(--border)] focus:outline-none resize-none">${esc(entry.notes)}</textarea>` : ''}
+                <div class="grid items-center gap-1.5 px-1 text-xs font-bold text-[var(--muted-foreground)]" style="grid-template-columns: 32px 1fr 68px 54px 36px 26px;">
+                  <span class="text-center">SET</span>
+                  <span class="text-center">PREV</span>
+                  <span class="text-center">${unit.toUpperCase()}</span>
+                  <span class="text-center">REPS</span>
+                  <span class="text-center">✓</span>
+                  <span></span>
+                </div>
+                <div class="space-y-1">${setRows}</div>
+                <button onclick="addSet('${entry.id}')" class="w-full py-2 rounded-xl bg-[var(--background)] border border-[var(--border)] text-xs font-semibold hover:border-[#FF5A1F]/40">+ Add Set</button>
+              </div>`;
+          }).join('');
+
+      body.innerHTML = `
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-3.5 space-y-2.5">
+          <input type="text" value="${esc(w.title)}" oninput="updateActiveField('title', this.value)" placeholder="Workout Name"
+            class="w-full text-lg font-bold bg-transparent focus:outline-none" />
+          <div class="flex items-center gap-4 text-xs font-semibold text-[var(--muted-foreground)] tabular">
+            <span id="active-timer">${fmtElapsed(Date.now() - new Date(w.startedAt).getTime())}</span>
+            <span>•</span>
+            <span id="active-sets">${workoutCompletedSetCount(w)} sets</span>
+            <span>•</span>
+            <span id="active-vol">${fmtVolume(workoutVolume(w, unit), unit)}</span>
+          </div>
+          <textarea rows="1" oninput="updateActiveField('notes', this.value)" placeholder="Workout notes…"
+            class="w-full text-xs p-2 rounded-xl bg-[var(--background)] border border-[var(--border)] focus:outline-none resize-none">${esc(w.notes)}</textarea>
+        </div>
+
+        <div class="space-y-3">${entryHtml}</div>
+
+        <button onclick="openExercisePicker()" class="w-full py-3.5 rounded-2xl font-bold text-sm" style="color: var(--iron-accent); background: var(--iron-accent-soft);">+ Add Exercise</button>
+        <button onclick="openConfirmDiscard()" class="w-full py-2.5 rounded-xl text-xs font-semibold text-red-500 hover:bg-red-500/10">Discard Workout</button>
+      `;
+    } else if (activeModal === 'exercisePicker') {
+      hdr.innerHTML = `
+        <button onclick="openActiveWorkout()" class="text-sm font-medium text-[var(--muted-foreground)]">Cancel</button>
+        <span class="font-bold text-sm">Add Exercise</span>
+        <div class="flex items-center gap-2">
+          <button onclick="openAddExercise(true)" class="p-1.5 rounded-lg bg-[var(--card)] border border-[var(--border)]" aria-label="Create exercise">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 5v14M5 12h14"/></svg>
+          </button>
+          <button onclick="confirmPickerSelection()" ${pickerSelected.size === 0 ? 'disabled' : ''} class="px-3 py-1.5 rounded-full text-xs font-bold text-white disabled:opacity-40" style="background: var(--iron-accent);">
+            ${pickerSelected.size ? `Add (${pickerSelected.size})` : 'Add'}
+          </button>
+        </div>`;
+
+      const q = pickerSearch.trim().toLowerCase();
+      const filtered = [...state.exercises]
+        .sort((a, b) => a.name.localeCompare(b.name))
+        .filter(ex => {
+          if (pickerGroup && ex.muscleGroup !== pickerGroup) return false;
+          if (!q) return true;
+          return ex.name.toLowerCase().includes(q)
+            || ex.equipment.toLowerCase().includes(q)
+            || (MG_MAP[ex.muscleGroup]?.name || '').toLowerCase().includes(q);
+        });
+
+      const chip = (id, label) => {
+        const sel = pickerGroup === id;
+        return `<button onclick="setPickerGroup(${id ? `'${id}'` : 'null'})" class="px-3 py-1 rounded-full text-xs font-semibold whitespace-nowrap shrink-0"
+          style="${sel ? 'background: var(--iron-accent); color:#fff;' : 'background:var(--card); border:1px solid var(--border);'}">${esc(label)}</button>`;
+      };
+
+      body.innerHTML = `
+        <div class="space-y-2.5">
+          <input type="search" value="${esc(pickerSearch)}" oninput="onPickerSearch(this.value)" placeholder="Search exercises…"
+            class="w-full px-3 py-2.5 rounded-xl bg-[var(--card)] border border-[var(--border)] text-sm focus:outline-none focus:border-[#FF5A1F]" />
+          <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
+            ${chip(null, 'All')}
+            ${MUSCLE_GROUPS.map(m => chip(m.id, m.name)).join('')}
+          </div>
+        </div>
+        <div class="divide-y divide-[var(--border)] bg-[var(--card)] border border-[var(--border)] rounded-2xl overflow-hidden">
+          ${filtered.map(ex => {
+            const sel = pickerSelected.has(ex.id);
+            return `<button onclick="togglePickerItem('${ex.id}')" class="w-full flex items-center gap-3 px-3.5 py-2.5 text-left">
+              ${sel
+                ? `<svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="#FF5A1F" stroke="#fff" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4" fill="none" stroke-linecap="round"/></svg>`
+                : `<svg class="w-5 h-5 shrink-0 text-[var(--muted-foreground)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/></svg>`}
+              <div class="min-w-0 flex-1">
+                <div class="text-sm font-medium truncate">${esc(ex.name)}</div>
+                <div class="flex items-center gap-2 mt-0.5">${mgBadge(ex.muscleGroup)}<span class="text-xs text-[var(--muted-foreground)]">${esc(ex.equipment)}</span></div>
+              </div>
+              ${ex.isFavorite ? `<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="#eab308"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>` : ''}
+            </button>`;
+          }).join('')}
+        </div>`;
+    } else if (activeModal === 'addExercise') {
+      hdr.innerHTML = `
+        <button onclick="cancelAddExercise()" class="text-sm font-medium text-[var(--muted-foreground)]">Cancel</button>
+        <span class="font-bold text-sm">New Exercise</span>
+        <button onclick="submitAddExercise()" class="px-3 py-1.5 rounded-full text-xs font-bold text-white" style="background: var(--iron-accent);">Save</button>`;
+      body.innerHTML = `
+        <div class="space-y-3">
+          <div class="space-y-1">
+            <label class="text-xs font-semibold text-[var(--muted-foreground)]">Exercise Name</label>
+            <input id="new-ex-name" type="text" placeholder="e.g. Incline Cable Fly"
+              class="w-full px-3 py-2.5 rounded-xl bg-[var(--card)] border border-[var(--border)] text-sm focus:outline-none focus:border-[#FF5A1F]" />
+          </div>
+          <div class="space-y-1">
+            <label class="text-xs font-semibold text-[var(--muted-foreground)]">Muscle Group</label>
+            <select id="new-ex-mg" class="w-full px-3 py-2.5 rounded-xl bg-[var(--card)] border border-[var(--border)] text-sm focus:outline-none">
+              ${MUSCLE_GROUPS.map(m => `<option value="${m.id}">${esc(m.name)}</option>`).join('')}
+            </select>
+          </div>
+          <div class="space-y-1">
+            <label class="text-xs font-semibold text-[var(--muted-foreground)]">Equipment</label>
+            <select id="new-ex-eq" class="w-full px-3 py-2.5 rounded-xl bg-[var(--card)] border border-[var(--border)] text-sm focus:outline-none">
+              ${EQUIPMENT_OPTIONS.map(o => `<option value="${esc(o)}">${esc(o)}</option>`).join('')}
+            </select>
+          </div>
+          <div class="space-y-1">
+            <label class="text-xs font-semibold text-[var(--muted-foreground)]">Notes (Optional)</label>
+            <textarea id="new-ex-notes" rows="3" placeholder="Form cues, machine settings…"
+              class="w-full px-3 py-2.5 rounded-xl bg-[var(--card)] border border-[var(--border)] text-sm focus:outline-none resize-none"></textarea>
+          </div>
+        </div>`;
+    } else if (activeModal === 'settings') {
+      hdr.innerHTML = `
+        <span class="w-10"></span>
+        <span class="font-bold text-sm">Settings</span>
+        <button onclick="closeModal()" class="text-sm font-bold" style="color: var(--iron-accent);">Done</button>`;
+      body.innerHTML = `
+        <div class="space-y-4">
+          <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-3.5 space-y-2.5">
+            <div class="text-xs font-bold uppercase tracking-wider text-[var(--muted-foreground)]">Weight Unit</div>
+            <div class="grid grid-cols-2 gap-2">
+              <button onclick="setWeightUnit('lb')" class="py-2.5 rounded-xl text-sm font-semibold" style="${state.weightUnit === 'lb' ? 'background: var(--iron-accent); color:#fff;' : 'background:var(--background); border:1px solid var(--border);'}">Pounds (lb)</button>
+              <button onclick="setWeightUnit('kg')" class="py-2.5 rounded-xl text-sm font-semibold" style="${state.weightUnit === 'kg' ? 'background: var(--iron-accent); color:#fff;' : 'background:var(--background); border:1px solid var(--border);'}">Kilograms (kg)</button>
+            </div>
+          </div>
+
+          <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-3.5 space-y-2.5">
+            <div class="text-xs font-bold uppercase tracking-wider text-[var(--muted-foreground)]">Data & Backup</div>
+            <p class="text-xs text-[var(--muted-foreground)]">Workouts save automatically to your browser's local storage on this device.</p>
+            <div class="flex flex-wrap gap-2">
+              <button onclick="exportData()" class="flex-1 py-2 px-3 rounded-xl bg-[var(--background)] border border-[var(--border)] text-xs font-semibold">Export JSON</button>
+              <label class="flex-1 py-2 px-3 rounded-xl bg-[var(--background)] border border-[var(--border)] text-xs font-semibold text-center cursor-pointer">
+                Import JSON
+                <input type="file" accept="application/json" onchange="importData(event)" class="hidden" />
+              </label>
+            </div>
+            <button onclick="resetAllData()" class="w-full py-2 rounded-xl text-xs font-semibold text-red-500 border border-red-500/30 hover:bg-red-500/10">Reset to Sample Data</button>
+          </div>
+
+          <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-3.5 space-y-1.5 text-xs">
+            <div class="flex justify-between"><span class="text-[var(--muted-foreground)]">App</span><span class="font-semibold">IronLog PWA</span></div>
+            <div class="flex justify-between"><span class="text-[var(--muted-foreground)]">Version</span><span class="font-semibold">1.0.0</span></div>
+            <div class="flex justify-between"><span class="text-[var(--muted-foreground)]">Exercises</span><span class="font-semibold tabular">${state.exercises.length}</span></div>
+            <div class="flex justify-between"><span class="text-[var(--muted-foreground)]">Workouts Logged</span><span class="font-semibold tabular">${state.workouts.filter(w => w.completedAt).length}</span></div>
+          </div>
+        </div>`;
+    } else if (activeModal === 'confirmDiscard') {
+      hdr.innerHTML = `<span class="font-bold text-sm mx-auto">Discard this workout?</span>`;
+      body.innerHTML = `
+        <p class="text-sm text-[var(--muted-foreground)] text-center">All sets logged in this session will be permanently deleted.</p>
+        <div class="space-y-2 pt-2">
+          <button onclick="discardWorkout()" class="w-full py-3 rounded-2xl bg-red-500 text-white font-semibold text-sm">Discard Workout</button>
+          <button onclick="openActiveWorkout()" class="w-full py-3 rounded-2xl bg-[var(--card)] border border-[var(--border)] font-semibold text-sm">Keep Logging</button>
+        </div>`;
+    } else if (activeModal === 'confirmFinish' && state.activeWorkout) {
+      const rem = workoutTotalSetCount(state.activeWorkout) - workoutCompletedSetCount(state.activeWorkout);
+      hdr.innerHTML = `<span class="font-bold text-sm mx-auto">${rem} unchecked set${rem === 1 ? '' : 's'}</span>`;
+      body.innerHTML = `
+        <p class="text-sm text-[var(--muted-foreground)] text-center">How would you like to finish this workout?</p>
+        <div class="space-y-2 pt-2">
+          <button onclick="completeWorkout(true, false)" class="w-full py-3 rounded-2xl text-white font-semibold text-sm" style="background: var(--iron-success);">Finish & Save Completed Only</button>
+          <button onclick="completeWorkout(false, true)" class="w-full py-3 rounded-2xl bg-[var(--card)] border border-[var(--border)] font-semibold text-sm">Complete All & Finish</button>
+          <button onclick="openActiveWorkout()" class="w-full py-3 rounded-2xl text-[var(--muted-foreground)] font-medium text-sm">Keep Logging</button>
+        </div>`;
+    } else if (activeModal === 'summary' && lastSummary) {
+      hdr.innerHTML = `<span class="font-bold text-sm mx-auto">Workout Complete</span>`;
+      body.innerHTML = `
+        <div class="text-center space-y-2 pt-1">
+          <div class="w-16 h-16 rounded-full mx-auto flex items-center justify-center" style="background: var(--iron-success-soft);">
+            <svg class="w-8 h-8" style="color: var(--iron-success);" viewBox="0 0 24 24" fill="currentColor"><path d="M19 5h-2V3H7v2H5c-1.1 0-2 .9-2 2v1c0 2.55 1.92 4.63 4.39 4.94A5.01 5.01 0 0 0 11 15.9V19H7v2h10v-2h-4v-3.1a5.01 5.01 0 0 0 3.61-2.96C19.08 12.63 21 10.55 21 8V7c0-1.1-.9-2-2-2zM5 8V7h2v3.82C5.84 10.4 5 9.3 5 8zm14 0c0 1.3-.84 2.4-2 2.82V7h2v1z"/></svg>
+          </div>
+          <div class="text-xl font-bold">${esc(lastSummary.title)}</div>
+        </div>
+        <div class="grid grid-cols-2 gap-2.5">
+          ${metricCard('Duration', fmtShortDuration(lastSummary.duration), '#f97316')}
+          ${metricCard('Volume', fmtVolume(lastSummary.volume, state.weightUnit), '#3b82f6')}
+          ${metricCard('Sets', String(lastSummary.sets), '#16a34a')}
+          ${metricCard('Exercises', String(lastSummary.exercises), '#a855f7')}
+        </div>
+        <button onclick="closeModal()" class="w-full py-3.5 rounded-2xl text-white font-bold text-sm" style="background: var(--iron-accent);">Done</button>`;
+    }
+  }
+
+  // Event handlers exposed on window
+  window.switchTab = (tab) => {
+    currentTab = tab;
+    if (tab !== 'history') historyDetailId = null;
+    if (tab !== 'exercises') exerciseDetailId = null;
+    render();
+  };
+
+  window.openSettings = () => { activeModal = 'settings'; renderModal(); };
+  window.closeModal = () => { activeModal = null; renderModal(); renderMiniBar(); };
+  window.setWeightUnit = (unit) => { state.weightUnit = unit; saveState(); render(); };
+
+  window.startEmptyWorkout = () => {
+    state.activeWorkout = {
+      id: uid(),
+      title: defaultWorkoutTitle(),
+      startedAt: new Date().toISOString(),
+      completedAt: null,
+      notes: '',
+      entries: [],
+    };
+    saveState();
+    activeModal = 'activeWorkout';
+    render();
+  };
+
+  window.openActiveWorkout = () => {
+    if (!state.activeWorkout) return;
+    activeModal = 'activeWorkout';
+    render();
+  };
+
+  window.minimizeWorkout = () => {
+    activeModal = null;
+    render();
+  };
+
+  window.repeatWorkout = (workoutId) => {
+    if (state.activeWorkout) {
+      activeModal = 'activeWorkout';
+      render();
+      return;
+    }
+    const source = state.workouts.find(w => w.id === workoutId);
+    if (!source) return;
+    state.activeWorkout = {
+      id: uid(),
+      title: source.title,
+      startedAt: new Date().toISOString(),
+      completedAt: null,
+      notes: '',
+      entries: source.entries.map(e => ({
+        id: uid(),
+        exerciseId: e.exerciseId,
+        nameSnapshot: e.nameSnapshot,
+        muscleGroupSnapshot: e.muscleGroupSnapshot,
+        notes: e.notes || '',
+        sets: e.sets.length
+          ? e.sets.map(s => ({ id: uid(), weight: s.weight, unit: s.unit, reps: s.reps, setType: s.setType, isCompleted: false }))
+          : [{ id: uid(), weight: 0, unit: state.weightUnit, reps: 0, setType: 'working', isCompleted: false }],
+      })),
+    };
+    saveState();
+    currentTab = 'workout';
+    historyDetailId = null;
+    activeModal = 'activeWorkout';
+    render();
+  };
+
+  window.updateActiveField = (field, value) => {
+    if (!state.activeWorkout) return;
+    state.activeWorkout[field] = value;
+    saveState();
+  };
+
+  window.openExercisePicker = () => {
+    pickerSearch = '';
+    pickerGroup = null;
+    pickerSelected = new Set();
+    activeModal = 'exercisePicker';
+    renderModal();
+  };
+
+  window.onPickerSearch = (val) => {
+    pickerSearch = val;
+    const pos = document.activeElement?.selectionStart;
+    renderModal();
+    const inp = document.querySelector('#modal-body input[type="search"]');
+    if (inp) { inp.focus(); if (pos != null) inp.setSelectionRange(pos, pos); }
+  };
+
+  window.setPickerGroup = (grp) => { pickerGroup = grp; renderModal(); };
+  window.togglePickerItem = (id) => {
+    if (pickerSelected.has(id)) pickerSelected.delete(id);
+    else pickerSelected.add(id);
+    renderModal();
+  };
+
+  window.confirmPickerSelection = () => {
+    if (!state.activeWorkout || pickerSelected.size === 0) return;
+    for (const id of pickerSelected) {
+      const ex = findExercise(id);
+      if (!ex) continue;
+      const prev = previousSetsFor(ex.name, ex.id, state.activeWorkout.id);
+      const sets = prev.length
+        ? prev.map(p => ({ id: uid(), weight: p.weight, unit: p.unit, reps: p.reps, setType: p.setType, isCompleted: false }))
+        : [{ id: uid(), weight: 0, unit: state.weightUnit, reps: 0, setType: 'working', isCompleted: false }];
+      state.activeWorkout.entries.push({
+        id: uid(),
+        exerciseId: ex.id,
+        nameSnapshot: ex.name,
+        muscleGroupSnapshot: ex.muscleGroup,
+        notes: '',
+        sets,
+      });
+    }
+    saveState();
+    activeModal = 'activeWorkout';
+    render();
+  };
+
+  window.addSet = (entryId) => {
+    const entry = state.activeWorkout?.entries.find(e => e.id === entryId);
+    if (!entry) return;
+    const last = entry.sets[entry.sets.length - 1];
+    entry.sets.push({
+      id: uid(),
+      weight: last ? last.weight : 0,
+      unit: last ? last.unit : state.weightUnit,
+      reps: last ? last.reps : 0,
+      setType: last && last.setType !== 'warmup' ? last.setType : 'working',
+      isCompleted: false,
+    });
+    saveState();
+    renderModal();
+  };
+
+  window.deleteSet = (entryId, setId) => {
+    const entry = state.activeWorkout?.entries.find(e => e.id === entryId);
+    if (!entry) return;
+    entry.sets = entry.sets.filter(s => s.id !== setId);
+    saveState();
+    renderModal();
+  };
+
+  window.updateSetWeight = (entryId, setId, raw) => {
+    const s = state.activeWorkout?.entries.find(e => e.id === entryId)?.sets.find(x => x.id === setId);
+    if (!s) return;
+    const clean = raw.trim().replace(',', '.');
+    if (clean === '') { s.weight = 0; s.unit = state.weightUnit; }
+    else {
+      const n = Number(clean);
+      if (!Number.isNaN(n) && n >= 0) { s.weight = n; s.unit = state.weightUnit; }
+    }
+    saveState();
+    updateLiveStatsDOM();
+  };
+
+  window.updateSetReps = (entryId, setId, raw) => {
+    const s = state.activeWorkout?.entries.find(e => e.id === entryId)?.sets.find(x => x.id === setId);
+    if (!s) return;
+    const digits = raw.replace(/\D/g, '');
+    s.reps = digits ? parseInt(digits, 10) : 0;
+    saveState();
+    updateLiveStatsDOM();
+  };
+
+  window.applyPrevious = (entryId, setId, weight, unit, reps) => {
+    const s = state.activeWorkout?.entries.find(e => e.id === entryId)?.sets.find(x => x.id === setId);
+    if (!s) return;
+    s.weight = weight;
+    s.unit = unit;
+    s.reps = reps;
+    saveState();
+    renderModal();
+  };
+
+  window.cycleSetType = (entryId, setId) => {
+    const s = state.activeWorkout?.entries.find(e => e.id === entryId)?.sets.find(x => x.id === setId);
+    if (!s) return;
+    const idx = SET_TYPES.findIndex(t => t.id === s.setType);
+    s.setType = SET_TYPES[(idx + 1) % SET_TYPES.length].id;
+    saveState();
+    renderModal();
+  };
+
+  window.toggleSetComplete = (entryId, setId) => {
+    const entry = state.activeWorkout?.entries.find(e => e.id === entryId);
+    const s = entry?.sets.find(x => x.id === setId);
+    if (!s || !entry) return;
+    if (!s.isCompleted) {
+      if (s.weight === 0 && s.reps === 0) {
+        const sIdx = entry.sets.findIndex(x => x.id === setId);
+        const prev = previousSetsFor(entry.nameSnapshot, entry.exerciseId, state.activeWorkout.id)[sIdx];
+        if (prev) { s.weight = prev.weight; s.unit = prev.unit; s.reps = prev.reps; }
+      }
+      s.isCompleted = true;
+      if (navigator.vibrate) navigator.vibrate(15);
+    } else {
+      s.isCompleted = false;
+    }
+    saveState();
+    renderModal();
+  };
+
+  window.toggleEntryNote = (entryId) => {
+    if (expandedNotes.has(entryId)) expandedNotes.delete(entryId);
+    else expandedNotes.add(entryId);
+    renderModal();
+  };
+
+  window.updateEntryNote = (entryId, val) => {
+    const entry = state.activeWorkout?.entries.find(e => e.id === entryId);
+    if (!entry) return;
+    entry.notes = val;
+    saveState();
+  };
+
+  window.moveEntry = (entryId, dir) => {
+    const arr = state.activeWorkout?.entries;
+    if (!arr) return;
+    const i = arr.findIndex(e => e.id === entryId);
+    const j = i + dir;
+    if (i < 0 || j < 0 || j >= arr.length) return;
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+    saveState();
+    renderModal();
+  };
+
+  window.removeEntry = (entryId) => {
+    if (!state.activeWorkout) return;
+    state.activeWorkout.entries = state.activeWorkout.entries.filter(e => e.id !== entryId);
+    saveState();
+    renderModal();
+  };
+
+  window.openConfirmDiscard = () => { activeModal = 'confirmDiscard'; renderModal(); };
+  window.discardWorkout = () => {
+    state.activeWorkout = null;
+    saveState();
+    activeModal = null;
+    showToast('Workout discarded');
+    render();
+  };
+
+  window.onFinishTapped = () => {
+    const w = state.activeWorkout;
+    if (!w) return;
+    const total = workoutTotalSetCount(w);
+    const done = workoutCompletedSetCount(w);
+    if (total === 0 || done === total) completeWorkout(true, false);
+    else { activeModal = 'confirmFinish'; renderModal(); }
+  };
+
+  window.completeWorkout = (dropIncomplete, markAllComplete) => {
+    const w = state.activeWorkout;
+    if (!w) return;
+    w.entries = w.entries.map(e => {
+      let sets = e.sets;
+      if (dropIncomplete) sets = sets.filter(s => s.isCompleted);
+      else if (markAllComplete) sets = sets.map(s => ({ ...s, isCompleted: true }));
+      return { ...e, sets };
+    }).filter(e => e.sets.length > 0);
+    w.completedAt = new Date().toISOString();
+
+    state.workouts.unshift(w);
+    lastSummary = {
+      title: w.title,
+      duration: new Date(w.completedAt) - new Date(w.startedAt),
+      exercises: w.entries.length,
+      sets: workoutCompletedSetCount(w),
+      volume: workoutVolume(w, state.weightUnit),
+    };
+    state.activeWorkout = null;
+    saveState();
+    activeModal = 'summary';
+    render();
+  };
+
+  // History actions
+  window.onHistorySearch = (val) => {
+    historySearch = val;
+    const pos = document.activeElement?.selectionStart;
+    renderContent();
+    const inp = document.querySelector('#content input[type="search"]');
+    if (inp) { inp.focus(); if (pos != null) inp.setSelectionRange(pos, pos); }
+  };
+  window.openHistoryDetail = (id) => { historyDetailId = id; render(); };
+  window.closeHistoryDetail = () => { historyDetailId = null; render(); };
+  window.updateHistoryField = (id, field, val) => {
+    const w = state.workouts.find(x => x.id === id);
+    if (w) { w[field] = val; saveState(); }
+  };
+  window.deleteHistoryWorkout = (id) => {
+    if (!confirm('Delete this workout from history?')) return;
+    state.workouts = state.workouts.filter(w => w.id !== id);
+    historyDetailId = null;
+    saveState();
+    showToast('Workout deleted');
+    render();
+  };
+
+  // Exercise actions
+  window.onExerciseSearch = (val) => {
+    exerciseSearch = val;
+    const pos = document.activeElement?.selectionStart;
+    renderContent();
+    const inp = document.querySelector('#content input[type="search"]');
+    if (inp) { inp.focus(); if (pos != null) inp.setSelectionRange(pos, pos); }
+  };
+  window.setExerciseFilter = (f) => { exerciseFilter = f; renderContent(); };
+  window.openExerciseDetail = (id) => { exerciseDetailId = id; render(); };
+  window.closeExerciseDetail = () => { exerciseDetailId = null; render(); };
+  window.toggleFavorite = (id) => {
+    const ex = state.exercises.find(x => x.id === id);
+    if (!ex) return;
+    ex.isFavorite = !ex.isFavorite;
+    saveState();
+    render();
+  };
+  window.updateExerciseNotes = (id, val) => {
+    const ex = state.exercises.find(x => x.id === id);
+    if (ex) { ex.notes = val; saveState(); }
+  };
+  window.deleteCustomExercise = (id) => {
+    if (!confirm('Delete this custom exercise? Past workout history will be kept.')) return;
+    state.exercises = state.exercises.filter(e => e.id !== id);
+    exerciseDetailId = null;
+    saveState();
+    showToast('Exercise deleted');
+    render();
+  };
+
+  window.openAddExercise = (fromPicker) => {
+    addExerciseCallback = fromPicker ? (ex) => {
+      pickerSelected.add(ex.id);
+      activeModal = 'exercisePicker';
+    } : null;
+    activeModal = 'addExercise';
+    renderModal();
+  };
+  window.cancelAddExercise = () => {
+    if (addExerciseCallback) { activeModal = 'exercisePicker'; addExerciseCallback = null; }
+    else activeModal = null;
+    renderModal();
+  };
+  window.submitAddExercise = () => {
+    const name = (document.getElementById('new-ex-name')?.value || '').trim();
+    if (!name) { showToast('Enter an exercise name'); return; }
+    const ex = {
+      id: uid(),
+      name,
+      muscleGroup: document.getElementById('new-ex-mg').value,
+      equipment: document.getElementById('new-ex-eq').value,
+      notes: (document.getElementById('new-ex-notes')?.value || '').trim(),
+      isCustom: true,
+      isFavorite: false,
+    };
+    state.exercises.push(ex);
+    saveState();
+    showToast(`Added ${name}`);
+    if (addExerciseCallback) {
+      addExerciseCallback(ex);
+      addExerciseCallback = null;
+      renderModal();
+    } else {
+      activeModal = null;
+      render();
+    }
+  };
+
+  // Backup / Reset
+  window.exportData = () => {
+    const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `ironlog-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast('Backup exported');
+  };
+
+  window.importData = (event) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(String(reader.result));
+        if (!parsed || !Array.isArray(parsed.exercises) || !Array.isArray(parsed.workouts)) {
+          throw new Error('Invalid format');
+        }
+        state = parsed;
+        saveState();
+        showToast('Backup imported');
+        activeModal = null;
+        render();
+      } catch {
+        showToast('Invalid backup file');
+      }
+    };
+    reader.readAsText(file);
+  };
+
+  window.resetAllData = () => {
+    if (!confirm('Reset IronLog to the default exercises and sample workout?')) return;
+    state = createDefaultState();
+    saveState();
+    historyDetailId = null;
+    exerciseDetailId = null;
+    activeModal = null;
+    showToast('Reset complete');
+    render();
+  };
+
+  render();
+})();
+</script>
+
+<script>
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    });
+  }
+</script>
+</body>
+</html>
