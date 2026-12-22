@@ -345,7 +345,7 @@
     return {
       weightUnit: 'lb',
       exercises,
-      workouts: [sampleWorkout],
+      workouts: [],
       activeWorkout: null,
     };
   }
@@ -357,6 +357,11 @@
       if (raw) {
         const parsed = JSON.parse(raw);
         if (parsed && Array.isArray(parsed.exercises) && Array.isArray(parsed.workouts)) {
+          const hadSample = parsed.workouts.some(w => w.title === 'Push Day (Sample)');
+          if (hadSample) {
+            parsed.workouts = parsed.workouts.filter(w => w.title !== 'Push Day (Sample)');
+            try { localStorage.setItem(STORAGE_KEY, JSON.stringify(parsed)); } catch {}
+          }
           return parsed;
         }
       }
