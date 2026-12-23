@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
@@ -65,7 +65,7 @@
 
     <!-- Full-Screen / Sheet Modal Container -->
     <div id="modal-root" class="hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-[2px] flex items-end sm:items-center justify-center">
-      <div id="modal-panel" class="w-full max-w-xl bg-[var(--background)] border border-[var(--border)] rounded-t-3xl sm:rounded-3xl shadow-2xl flex flex-col overflow-hidden" style="max-height: 92vh;">
+      <div id="modal-panel" class="w-full max-w-xl bg-[var(--background)] border border-[var(--border)] rounded-t-3xl sm:rounded-3xl shadow-2xl flex flex-col overflow-hidden" style="max-height: 92dvh;">
         <div id="modal-header" class="flex items-center justify-between gap-2 px-4 py-3 border-b border-[var(--border)] shrink-0"></div>
         <div id="modal-body" class="overflow-y-auto px-4 py-4 space-y-4 flex-1"></div>
         <div id="modal-footer" class="hidden px-4 py-3 border-t border-[var(--border)] shrink-0 safe-pb"></div>
@@ -924,7 +924,7 @@
               const rowBg = s.isCompleted ? 'background: var(--iron-success-soft);' : '';
               const prevText = prev ? `${fmtNum(convertWeight(prev.weight, prev.unit, unit))}×${prev.reps}` : '—';
               return `
-                <div class="grid items-center gap-1.5 py-1 px-1 rounded-xl" style="grid-template-columns: 32px 1fr 68px 54px 36px 26px; ${rowBg}">
+                <div class="grid items-center gap-1.5 py-1 px-1 rounded-xl" style="grid-template-columns: 32px 1fr 72px 56px 36px 26px; ${rowBg}">
                   <button onclick="cycleSetType('${entry.id}', '${s.id}')" class="w-8 h-8 rounded-lg text-xs font-bold tabular flex items-center justify-center" style="${badgeStyle}" title="Tap to change set type">${esc(badge)}</button>
                   <button onclick="${prev ? `applyPrevious('${entry.id}', '${s.id}', ${prev.weight}, '${prev.unit}', ${prev.reps})` : ''}" class="text-xs tabular text-[var(--muted-foreground)] text-center truncate ${prev ? 'cursor-pointer hover:text-[var(--foreground)]' : 'opacity-50'}">${esc(prevText)}</button>
                   <input type="text" inputmode="decimal" value="${esc(wtVal)}" placeholder="0"
@@ -963,7 +963,7 @@
                   </div>
                 </div>
                 ${showNote ? `<textarea rows="1" oninput="updateEntryNote('${entry.id}', this.value)" placeholder="Exercise cues (grip, seat height…)" class="w-full text-xs p-2 rounded-xl bg-[var(--background)] border border-[var(--border)] focus:outline-none resize-none">${esc(entry.notes)}</textarea>` : ''}
-                <div class="grid items-center gap-1.5 px-1 text-xs font-bold text-[var(--muted-foreground)]" style="grid-template-columns: 32px 1fr 68px 54px 36px 26px;">
+                <div class="grid items-center gap-1.5 px-1 text-xs font-bold text-[var(--muted-foreground)]" style="grid-template-columns: 32px 1fr 72px 56px 36px 26px;">
                   <span class="text-center">SET</span>
                   <span class="text-center">PREV</span>
                   <span class="text-center">${unit.toUpperCase()}</span>
