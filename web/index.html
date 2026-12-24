@@ -82,10 +82,12 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = 'v5';
+  const APP_VERSION = 'v6';
   const STORAGE_KEY = 'ironlog_state_v1';
   const LB_PER_KG = 2.2046226218;
-  const MI_PER_KM = 0.6213711922;
+  const DISTANCE_UNITS = ['mi', 'm', 'km'];
+  const METERS_PER_UNIT = { m: 1, km: 1000, mi: 1609.344 };
+  const normalizeDistUnit = (u) => (DISTANCE_UNITS.includes(u) ? u : 'mi');
 
   const MUSCLE_GROUPS = [
     { id: 'chest', name: 'Chest', color: '#f97316' },
@@ -185,8 +187,10 @@
 
   function convertDistance(val, from, to) {
     const n = Number(val) || 0;
-    if (!from || from === to) return n;
-    return from === 'km' ? n * MI_PER_KM : n / MI_PER_KM;
+    const f = normalizeDistUnit(from);
+    const t = normalizeDistUnit(to);
+    if (f === t) return n;
+    return (n * METERS_PER_UNIT[f]) / METERS_PER_UNIT[t];
   }
 
   function fmtNum(val) {
@@ -194,8 +198,12 @@
     return r % 1 === 0 ? String(Math.round(r)) : r.toFixed(1);
   }
 
-  function fmtDistNum(val) {
-    const r = Math.round((Number(val) || 0) * 100) / 100;
+  function fmtDistNum(val, unit) {
+    const num = Number(val) || 0;
+    if (unit === 'm' && Math.abs(num) >= 10) {
+      return String(Math.round(num));
+    }
+    const r = Math.round(num * 100) / 100;
     if (r === 0) return '0';
     if (r % 1 === 0) return String(Math.round(r));
     if ((r * 10) % 1 === 0) return r.toFixed(1);
@@ -203,8 +211,9 @@
   }
 
   function fmtDistance(dist, unit) {
+    const u = normalizeDistUnit(unit);
     const d = Math.max(0, Number(dist) || 0);
-    return `${fmtDistNum(d)} ${unit}`;
+    return `${fmtDistNum(d, u)} ${u}`;
   }
 
   function fmtCardioDuration(sec) {
@@ -221,10 +230,13 @@
     const t = Number(sec) || 0;
     const d = Number(dist) || 0;
     if (t <= 0 || d <= 0) return '';
-    const perUnit = Math.round(t / d);
+    const u = normalizeDistUnit(unit);
+    const perUnit = u === 'm' ? Math.round((t / d) * 500) : Math.round(t / d);
     const m = Math.floor(perUnit / 60);
     const s = perUnit % 60;
-    return `${m}:${String(s).padStart(2, '0')} /${unit}`;
+    return u === 'm'
+      ? `${m}:${String(s).padStart(2, '0')} /500m`
+      : `${m}:${String(s).padStart(2, '0')} /${u}`;
   }
 
   function fmtVolume(vol, unit) {
@@ -375,12 +387,13 @@
     return '1';
   }
 
-  function fmtCardioSetInline(s, distUnit) {
+  function fmtCardioSetInline(s, fallbackUnit) {
     const parts = [];
     const t = Number(s.durationSec) || 0;
-    const d = convertDistance(s.distance || 0, s.distanceUnit || distUnit, distUnit);
+    const u = normalizeDistUnit(s.distanceUnit || fallbackUnit || 'mi');
+    const d = Number(s.distance) || 0;
     if (t > 0) parts.push(fmtCardioDuration(t));
-    if (d > 0) parts.push(fmtDistance(d, distUnit));
+    if (d > 0) parts.push(fmtDistance(d, u));
     return parts.length ? parts.join(' • ') : '—';
   }
 
@@ -468,9 +481,7 @@
             parsed.workouts = parsed.workouts.filter(w => w.title !== 'Push Day (Sample)');
             try { localStorage.setItem(STORAGE_KEY, JSON.stringify(parsed)); } catch {}
           }
-          if (parsed.distanceUnit !== 'mi' && parsed.distanceUnit !== 'km') {
-            parsed.distanceUnit = 'mi';
-          }
+          parsed.distanceUnit = normalizeDistUnit(parsed.distanceUnit);
           return parsed;
         }
       }
@@ -822,8 +833,8 @@
       const rows = entry.sets.map(s => {
         if (cardio) {
           const t = Number(s.durationSec) || 0;
-          const d = convertDistance(s.distance || 0, s.distanceUnit || distUnit, distUnit);
-          const pace = fmtPace(t, d, distUnit);
+          const sUnit = normalizeDistUnit(s.distanceUnit || distUnit);
+          const pace = fmtPace(t, Number(s.distance) || 0, sUnit);
           return `
             <div class="flex items-center justify-between gap-2 py-1 text-sm tabular">
               <div class="flex items-center gap-2.5 min-w-0">
@@ -997,8 +1008,8 @@
               ${entryCompletedSets(entry).map(s => {
                 if (cardio) {
                   const t = Number(s.durationSec) || 0;
-                  const d = convertDistance(s.distance || 0, s.distanceUnit || distUnit, distUnit);
-                  const pace = fmtPace(t, d, distUnit);
+                  const sUnit = normalizeDistUnit(s.distanceUnit || distUnit);
+                  const pace = fmtPace(t, Number(s.distance) || 0, sUnit);
                   return `<div class="flex items-center justify-between gap-2 text-sm tabular">
                     <div class="flex items-center gap-2.5">
                       <span class="w-5 h-5 rounded bg-[var(--background)] border border-[var(--border)] text-xs font-bold flex items-center justify-center">${esc(workingSetLabel(entry, s))}</span>
@@ -1149,13 +1160,17 @@
                 const durSec = Math.max(0, Math.round(Number(s.durationSec) || 0));
                 const minsVal = durSec > 0 ? String(Math.floor(durSec / 60)) : '';
                 const secsVal = durSec > 0 ? String(durSec % 60).padStart(durSec >= 60 ? 2 : 1, '0') : '';
-                const distValNum = convertDistance(s.distance || 0, s.distanceUnit || distUnit, distUnit);
-                const distVal = distValNum > 0 ? fmtDistNum(distValNum) : '';
-                const paceText = fmtPace(durSec, distValNum, distUnit);
+                const setUnit = normalizeDistUnit(s.distanceUnit || distUnit);
+                const distValNum = Number(s.distance) || 0;
+                const distVal = distValNum > 0 ? fmtDistNum(distValNum, setUnit) : '';
+                const paceText = fmtPace(durSec, distValNum, setUnit);
                 const hasPrevCardio = prev && ((Number(prev.durationSec) || 0) > 0 || (Number(prev.distance) || 0) > 0);
                 const prevText = hasPrevCardio ? fmtCardioSetInline(prev, distUnit) : '';
+                const unitSeg = `<div id="dist-seg-${s.id}" class="dist-unit-seg" role="group" aria-label="Distance unit">
+                  ${DISTANCE_UNITS.map(u => `<button type="button" data-unit="${u}" onclick="setCardioSetUnit('${entry.id}', '${s.id}', '${u}')" class="dist-unit-btn${setUnit === u ? ' active' : ''}">${u}</button>`).join('')}
+                </div>`;
                 return `
-                  <div class="py-1.5 px-1 rounded-xl space-y-1" style="${rowBg}">
+                  <div class="py-1.5 px-1 rounded-xl space-y-1.5" style="${rowBg}">
                     <div class="grid items-center gap-1.5" style="grid-template-columns: 32px 1fr 78px 36px 26px;">
                       <button onclick="cycleSetType('${entry.id}', '${s.id}')" class="w-8 h-8 rounded-lg text-xs font-bold tabular flex items-center justify-center" style="${badgeStyle}" title="Tap to change set type">${esc(badge)}</button>
                       <div class="flex items-center gap-1 min-w-0">
@@ -1167,7 +1182,7 @@
                           oninput="updateCardioTime('${entry.id}', '${s.id}')"
                           class="w-full min-w-0 py-1.5 rounded-lg bg-[var(--background)] border border-[var(--border)] text-center text-sm font-semibold tabular focus:outline-none focus:border-[#FF5A1F]" />
                       </div>
-                      <input type="text" inputmode="decimal" value="${esc(distVal)}" placeholder="0.0"
+                      <input type="text" inputmode="decimal" value="${esc(distVal)}" placeholder="${setUnit === 'm' ? '0' : '0.0'}"
                         oninput="updateCardioDistance('${entry.id}', '${s.id}', this.value)"
                         class="w-full py-1.5 rounded-lg bg-[var(--background)] border border-[var(--border)] text-center text-sm font-semibold tabular focus:outline-none focus:border-[#FF5A1F]" />
                       <button onclick="toggleSetComplete('${entry.id}', '${s.id}')" class="w-9 h-8 flex items-center justify-center rounded-lg" aria-label="Toggle set complete">
@@ -1181,9 +1196,12 @@
                     </div>
                     <div class="flex items-center justify-between gap-2 px-1 text-xs text-[var(--muted-foreground)] tabular">
                       ${hasPrevCardio
-                        ? `<button onclick="applyPreviousCardio('${entry.id}', '${s.id}', ${Number(prev.durationSec) || 0}, ${Number(prev.distance) || 0}, '${esc(prev.distanceUnit || distUnit)}')" class="truncate hover:text-[var(--foreground)]">Prev: ${esc(prevText)}</button>`
-                        : `<span class="opacity-50"></span>`}
-                      <span id="pace-${s.id}" class="font-semibold shrink-0" style="color:${paceText ? '#06b6d4' : 'var(--muted-foreground)'};">${esc(paceText)}</span>
+                        ? `<button onclick="applyPreviousCardio('${entry.id}', '${s.id}', ${Number(prev.durationSec) || 0}, ${Number(prev.distance) || 0}, '${esc(prev.distanceUnit || distUnit)}')" class="truncate min-w-0 text-left hover:text-[var(--foreground)]">Prev: ${esc(prevText)}</button>`
+                        : `<span id="pace-${s.id}" class="font-semibold truncate min-w-0" style="color:${paceText ? '#06b6d4' : 'var(--muted-foreground)'};">${esc(paceText)}</span>`}
+                      <div class="flex items-center gap-2 shrink-0">
+                        ${hasPrevCardio ? `<span id="pace-${s.id}" class="font-semibold shrink-0" style="color:${paceText ? '#06b6d4' : 'var(--muted-foreground)'};">${esc(paceText)}</span>` : ''}
+                        ${unitSeg}
+                      </div>
                     </div>
                   </div>`;
               }
@@ -1216,7 +1234,7 @@
               ? `<div class="grid items-center gap-1.5 px-1 text-xs font-bold text-[var(--muted-foreground)]" style="grid-template-columns: 32px 1fr 78px 36px 26px;">
                   <span class="text-center">SET</span>
                   <span class="text-center">TIME (MIN : SEC)</span>
-                  <span class="text-center">${distUnit.toUpperCase()}</span>
+                  <span class="text-center">DIST</span>
                   <span class="text-center">✓</span>
                   <span></span>
                 </div>`
@@ -1382,9 +1400,10 @@
             </div>
             <div class="space-y-2">
               <div class="text-xs font-bold uppercase tracking-wider text-[var(--muted-foreground)]">Distance Unit</div>
-              <div class="grid grid-cols-2 gap-2">
-                <button onclick="setDistanceUnit('mi')" class="py-2.5 rounded-xl text-sm font-semibold" style="${distUnit === 'mi' ? 'background: var(--iron-accent); color:#fff;' : 'background:var(--background); border:1px solid var(--border);'}">Miles (mi)</button>
-                <button onclick="setDistanceUnit('km')" class="py-2.5 rounded-xl text-sm font-semibold" style="${distUnit === 'km' ? 'background: var(--iron-accent); color:#fff;' : 'background:var(--background); border:1px solid var(--border);'}">Kilometers (km)</button>
+              <div class="grid grid-cols-3 gap-2">
+                <button onclick="setDistanceUnit('mi')" class="py-2.5 rounded-xl text-xs font-semibold" style="${distUnit === 'mi' ? 'background: var(--iron-accent); color:#fff;' : 'background:var(--background); border:1px solid var(--border);'}">Miles (mi)</button>
+                <button onclick="setDistanceUnit('m')" class="py-2.5 rounded-xl text-xs font-semibold" style="${distUnit === 'm' ? 'background: var(--iron-accent); color:#fff;' : 'background:var(--background); border:1px solid var(--border);'}">Meters (m)</button>
+                <button onclick="setDistanceUnit('km')" class="py-2.5 rounded-xl text-xs font-semibold" style="${distUnit === 'km' ? 'background: var(--iron-accent); color:#fff;' : 'background:var(--background); border:1px solid var(--border);'}">Kilometers (km)</button>
               </div>
             </div>
           </div>
@@ -1672,14 +1691,31 @@
   };
 
   function updateCardioPaceDOM(s) {
-    const distUnit = state.distanceUnit || 'mi';
+    const sUnit = normalizeDistUnit(s.distanceUnit || state.distanceUnit || 'mi');
     const paceEl = document.getElementById(`pace-${s.id}`);
     if (!paceEl) return;
-    const d = convertDistance(s.distance || 0, s.distanceUnit || distUnit, distUnit);
-    const pace = fmtPace(Number(s.durationSec) || 0, d, distUnit);
+    const pace = fmtPace(Number(s.durationSec) || 0, Number(s.distance) || 0, sUnit);
     paceEl.textContent = pace;
     paceEl.style.color = pace ? '#06b6d4' : 'var(--muted-foreground)';
   }
+
+  window.setCardioSetUnit = (entryId, setId, newUnit) => {
+    const s = state.activeWorkout?.entries.find(e => e.id === entryId)?.sets.find(x => x.id === setId);
+    if (!s) return;
+    const u = normalizeDistUnit(newUnit);
+    s.distanceUnit = u;
+    saveState();
+    const seg = document.getElementById(`dist-seg-${setId}`);
+    if (seg) {
+      seg.querySelectorAll('.dist-unit-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.unit === u);
+      });
+    }
+    const distInp = seg?.closest('.py-1\\.5')?.querySelector('input[inputmode="decimal"]');
+    if (distInp) distInp.placeholder = u === 'm' ? '0' : '0.0';
+    updateCardioPaceDOM(s);
+    updateLiveStatsDOM();
+  };
 
   window.updateCardioTime = (entryId, setId) => {
     const s = state.activeWorkout?.entries.find(e => e.id === entryId)?.sets.find(x => x.id === setId);
@@ -1697,12 +1733,12 @@
   window.updateCardioDistance = (entryId, setId, raw) => {
     const s = state.activeWorkout?.entries.find(e => e.id === entryId)?.sets.find(x => x.id === setId);
     if (!s) return;
-    const distUnit = state.distanceUnit || 'mi';
+    const sUnit = normalizeDistUnit(s.distanceUnit || state.distanceUnit || 'mi');
     const clean = raw.trim().replace(',', '.');
-    if (clean === '') { s.distance = 0; s.distanceUnit = distUnit; }
+    if (clean === '') { s.distance = 0; s.distanceUnit = sUnit; }
     else {
       const n = Number(clean);
-      if (!Number.isNaN(n) && n >= 0) { s.distance = n; s.distanceUnit = distUnit; }
+      if (!Number.isNaN(n) && n >= 0) { s.distance = n; s.distanceUnit = sUnit; }
     }
     saveState();
     updateCardioPaceDOM(s);
@@ -1959,9 +1995,7 @@
         if (!parsed || !Array.isArray(parsed.exercises) || !Array.isArray(parsed.workouts)) {
           throw new Error('Invalid format');
         }
-        if (parsed.distanceUnit !== 'mi' && parsed.distanceUnit !== 'km') {
-          parsed.distanceUnit = 'mi';
-        }
+        parsed.distanceUnit = normalizeDistUnit(parsed.distanceUnit);
         state = parsed;
         saveState();
         showToast('Backup imported');
