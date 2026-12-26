@@ -82,7 +82,7 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = 'v6';
+  const APP_VERSION = 'v7';
   const STORAGE_KEY = 'ironlog_state_v1';
   const LB_PER_KG = 2.2046226218;
   const DISTANCE_UNITS = ['mi', 'm', 'km'];
@@ -507,16 +507,56 @@
   let historySearch = '';
   let exerciseSearch = '';
   let exerciseFilter = 'all';
-  let activeModal = null; // 'activeWorkout' | 'exercisePicker' | 'addExercise' | 'settings' | 'summary' | 'confirmDiscard' | 'confirmFinish'
+  let activeModal = null; // 'activeWorkout' | 'editWorkout' | 'mergeWorkout' | 'exercisePicker' | 'addExercise' | 'settings' | 'summary' | 'confirmDiscard' | 'confirmFinish'
   let pickerSearch = '';
   let pickerGroup = null;
   let pickerSelected = new Set();
+  let pickerReturnModal = 'activeWorkout';
+  let editingWorkoutId = null;
+  let editingWorkoutDraft = null;
+  let mergingSourceId = null;
+  let mergingTargetId = null;
+  let mergingTitleChoice = 'earlier';
   let lastSummary = null;
   let expandedNotes = new Set();
   let addExerciseCallback = null;
   let toastTimer = null;
   let isScrollLocked = false;
   let lockedScrollY = 0;
+
+  function isEditingFinished() {
+    return !!editingWorkoutDraft && (
+      activeModal === 'editWorkout' ||
+      ((activeModal === 'exercisePicker' || activeModal === 'addExercise') && pickerReturnModal === 'editWorkout')
+    );
+  }
+
+  function getEditorWorkout() {
+    return isEditingFinished() ? editingWorkoutDraft : state.activeWorkout;
+  }
+
+  function saveEditorIfLive() {
+    if (!isEditingFinished()) saveState();
+  }
+
+  function toDateTimeLocalValue(iso) {
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return '';
+    const pad = n => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+
+  function fromDateTimeLocalValue(val, fallbackIso) {
+    if (!val) return fallbackIso;
+    const d = new Date(val);
+    return Number.isNaN(d.getTime()) ? fallbackIso : d.toISOString();
+  }
+
+  function isSameLocalDay(isoA, isoB) {
+    const a = new Date(isoA);
+    const b = new Date(isoB);
+    return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+  }
 
   function setModalScrollLock(locked) {
     if (locked && !isScrollLocked) {
@@ -619,9 +659,11 @@
           <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
         </button>`;
         if (w) {
-          actionsEl.innerHTML = `<button onclick="deleteHistoryWorkout('${w.id}')" class="p-2 rounded-xl text-red-500 hover:bg-[var(--card)]" aria-label="Delete workout">
-            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
-          </button>`;
+          actionsEl.innerHTML = `
+            <button onclick="openEditWorkout('${w.id}')" class="px-3 py-1.5 rounded-full text-xs font-semibold" style="color: var(--iron-accent); background: var(--iron-accent-soft);">Edit</button>
+            <button onclick="deleteHistoryWorkout('${w.id}')" class="p-2 rounded-xl text-red-500 hover:bg-[var(--card)]" aria-label="Delete workout">
+              <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
+            </button>`;
         }
       } else {
         titleEl.textContent = 'History';
@@ -655,7 +697,7 @@
     const sets = workoutCompletedSetCount(w);
     const vol = workoutVolume(w, unit);
     const cardio = workoutCardioTotals(w, distUnit);
-    if (sets > 0) parts.push(`${sets} sets`);
+    if (sets > 0) parts.push(`${sets} set${sets === 1 ? '' : 's'}`);
     if (vol > 0 || (cardio.distance === 0 && cardio.durationSec === 0)) parts.push(fmtVolume(vol, unit));
     if (cardio.distance > 0) parts.push(fmtDistance(cardio.distance, distUnit));
     if (cardio.durationSec > 0) parts.push(fmtCardioDuration(cardio.durationSec));
@@ -887,6 +929,8 @@
         </div>`
       : '';
 
+      const otherCount = state.workouts.filter(x => x.completedAt && x.id !== w.id).length;
+
     return `
       <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-3.5 space-y-2.5">
         <input type="text" value="${esc(w.title)}" oninput="updateHistoryField('${w.id}', 'title', this.value)"
@@ -905,9 +949,22 @@
 
       <div class="space-y-3">${entryCards}</div>
 
-      <button onclick="repeatWorkout('${w.id}')" class="w-full py-3.5 rounded-2xl text-white font-semibold text-sm" style="background: var(--iron-accent);">
-        Repeat This Workout
-      </button>`;
+      <div class="space-y-2.5">
+        <button onclick="repeatWorkout('${w.id}')" class="w-full py-3.5 rounded-2xl text-white font-semibold text-sm" style="background: var(--iron-accent);">
+          Repeat This Workout
+        </button>
+        <div class="grid ${otherCount > 0 ? 'grid-cols-2' : 'grid-cols-1'} gap-2.5">
+          <button onclick="openEditWorkout('${w.id}')" class="py-3 rounded-2xl bg-[var(--card)] border border-[var(--border)] text-sm font-semibold flex items-center justify-center gap-1.5">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg>
+            Edit Sets
+          </button>
+          ${otherCount > 0 ? `
+            <button onclick="openMergeWorkout('${w.id}')" class="py-3 rounded-2xl bg-[var(--card)] border border-[var(--border)] text-sm font-semibold flex items-center justify-center gap-1.5">
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M6 21V9a9 9 0 0 0 9 9"/></svg>
+              Combine
+            </button>` : ''}
+        </div>
+      </div>`;
   }
 
   function renderExercisesTab() {
@@ -1077,10 +1134,29 @@
   }
 
   function updateLiveStatsDOM() {
-    const w = state.activeWorkout;
-    if (!w) return;
     const unit = state.weightUnit;
     const distUnit = state.distanceUnit || 'mi';
+    const editing = activeModal === 'editWorkout' && editingWorkoutDraft;
+    if (editing) {
+      const w = editingWorkoutDraft;
+      const sets = workoutCompletedSetCount(w);
+      const volNum = workoutVolume(w, unit);
+      const cardio = workoutCardioTotals(w, distUnit);
+      const thirdStat = (volNum === 0 && (cardio.distance > 0 || cardio.durationSec > 0))
+        ? (cardio.distance > 0 ? fmtDistance(cardio.distance, distUnit) : fmtCardioDuration(cardio.durationSec))
+        : fmtVolume(volNum, unit);
+      const durMs = Math.max(0, new Date(w.completedAt) - new Date(w.startedAt));
+      const activeTimer = document.getElementById('active-timer');
+      if (activeTimer) activeTimer.textContent = fmtShortDuration(durMs);
+      const activeSets = document.getElementById('active-sets');
+      if (activeSets) activeSets.textContent = `${sets} sets`;
+      const activeVol = document.getElementById('active-vol');
+      if (activeVol) activeVol.textContent = thirdStat;
+      return;
+    }
+
+    const w = state.activeWorkout;
+    if (!w) return;
     const elapsed = fmtElapsed(Date.now() - new Date(w.startedAt).getTime());
     const sets = workoutCompletedSetCount(w);
     const volNum = workoutVolume(w, unit);
@@ -1124,16 +1200,20 @@
     ftr.classList.add('hidden');
     ftr.innerHTML = '';
 
-    if (activeModal === 'activeWorkout' && state.activeWorkout) {
-      const w = state.activeWorkout;
+    if ((activeModal === 'activeWorkout' && state.activeWorkout) || (activeModal === 'editWorkout' && editingWorkoutDraft)) {
+      const isEdit = activeModal === 'editWorkout';
+      const w = isEdit ? editingWorkoutDraft : state.activeWorkout;
       const unit = state.weightUnit;
       const distUnit = state.distanceUnit || 'mi';
-      hdr.innerHTML = `
-        <button onclick="minimizeWorkout()" class="p-1.5 rounded-xl hover:bg-[var(--card)]" aria-label="Minimize">
-          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m6 9 6 6 6-6"/></svg>
-        </button>
-        <span class="font-bold text-sm">Log Workout</span>
-        <button onclick="onFinishTapped()" class="px-3.5 py-1.5 rounded-full text-xs font-bold text-white" style="background: var(--iron-success);">Finish</button>`;
+      hdr.innerHTML = isEdit
+        ? `<button onclick="cancelEditWorkout()" class="text-sm font-medium text-[var(--muted-foreground)]">Cancel</button>
+           <span class="font-bold text-sm">Edit Workout</span>
+           <button onclick="saveEditWorkout()" class="px-3.5 py-1.5 rounded-full text-xs font-bold text-white" style="background: var(--iron-success);">Save</button>`
+        : `<button onclick="minimizeWorkout()" class="p-1.5 rounded-xl hover:bg-[var(--card)]" aria-label="Minimize">
+             <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m6 9 6 6 6-6"/></svg>
+           </button>
+           <span class="font-bold text-sm">Log Workout</span>
+           <button onclick="onFinishTapped()" class="px-3.5 py-1.5 rounded-full text-xs font-bold text-white" style="background: var(--iron-success);">Finish</button>`;
 
       const entryHtml = w.entries.length === 0
         ? `<div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-8 text-center space-y-1.5">
@@ -1278,17 +1358,39 @@
         ? (cardioTotals.distance > 0 ? fmtDistance(cardioTotals.distance, distUnit) : fmtCardioDuration(cardioTotals.durationSec))
         : fmtVolume(volNum, unit);
 
+      const durDisplay = isEdit
+        ? fmtShortDuration(Math.max(0, new Date(w.completedAt) - new Date(w.startedAt)))
+        : fmtElapsed(Date.now() - new Date(w.startedAt).getTime());
+
+      const dateFieldsHTML = isEdit
+        ? `<div class="space-y-2 pt-0.5">
+            <div class="flex items-center gap-2.5">
+              <label class="text-xs font-semibold text-[var(--muted-foreground)] shrink-0" style="width: 3.5rem;">Started</label>
+              <input type="datetime-local" value="${esc(toDateTimeLocalValue(w.startedAt))}"
+                onchange="updateEditWorkoutTime('startedAt', this.value)"
+                class="flex-1 min-w-0 px-2.5 py-1.5 rounded-xl bg-[var(--background)] border border-[var(--border)] text-xs focus:outline-none" />
+            </div>
+            <div class="flex items-center gap-2.5">
+              <label class="text-xs font-semibold text-[var(--muted-foreground)] shrink-0" style="width: 3.5rem;">Finished</label>
+              <input type="datetime-local" value="${esc(toDateTimeLocalValue(w.completedAt))}"
+                onchange="updateEditWorkoutTime('completedAt', this.value)"
+                class="flex-1 min-w-0 px-2.5 py-1.5 rounded-xl bg-[var(--background)] border border-[var(--border)] text-xs focus:outline-none" />
+            </div>
+          </div>`
+        : '';
+
       body.innerHTML = `
         <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-3.5 space-y-2.5">
           <input type="text" value="${esc(w.title)}" oninput="updateActiveField('title', this.value)" placeholder="Workout Name"
             class="w-full text-lg font-bold bg-transparent focus:outline-none" />
           <div class="flex items-center gap-4 text-xs font-semibold text-[var(--muted-foreground)] tabular">
-            <span id="active-timer">${fmtElapsed(Date.now() - new Date(w.startedAt).getTime())}</span>
+            <span id="active-timer">${durDisplay}</span>
             <span>•</span>
             <span id="active-sets">${workoutCompletedSetCount(w)} sets</span>
             <span>•</span>
             <span id="active-vol">${esc(thirdStat)}</span>
           </div>
+          ${dateFieldsHTML}
           <textarea rows="1" oninput="updateActiveField('notes', this.value)" placeholder="Workout notes…"
             class="w-full text-xs p-2 rounded-xl bg-[var(--background)] border border-[var(--border)] focus:outline-none resize-none">${esc(w.notes)}</textarea>
         </div>
@@ -1296,11 +1398,96 @@
         <div class="space-y-3">${entryHtml}</div>
 
         <button onclick="openExercisePicker()" class="w-full py-3.5 rounded-2xl font-bold text-sm" style="color: var(--iron-accent); background: var(--iron-accent-soft);">+ Add Exercise</button>
-        <button onclick="openConfirmDiscard()" class="w-full py-2.5 rounded-xl text-xs font-semibold text-red-500 hover:bg-red-500/10">Discard Workout</button>
+        ${isEdit
+          ? `<button onclick="deleteFromEditWorkout()" class="w-full py-2.5 rounded-xl text-xs font-semibold text-red-500 hover:bg-red-500/10">Delete Workout</button>`
+          : `<button onclick="openConfirmDiscard()" class="w-full py-2.5 rounded-xl text-xs font-semibold text-red-500 hover:bg-red-500/10">Discard Workout</button>`}
+      `;
+    } else if (activeModal === 'mergeWorkout' && mergingSourceId) {
+      const source = state.workouts.find(x => x.id === mergingSourceId);
+      if (!source) { activeModal = null; renderModal(); return; }
+      const unit = state.weightUnit;
+      const distUnit = state.distanceUnit || 'mi';
+      const srcTime = new Date(source.startedAt).getTime();
+      const candidates = state.workouts
+        .filter(x => x.completedAt && x.id !== source.id)
+        .sort((a, b) => Math.abs(new Date(a.startedAt).getTime() - srcTime) - Math.abs(new Date(b.startedAt).getTime() - srcTime));
+      const target = mergingTargetId ? candidates.find(x => x.id === mergingTargetId) : null;
+
+      hdr.innerHTML = `
+        <button onclick="closeModal()" class="text-sm font-medium text-[var(--muted-foreground)]">Cancel</button>
+        <span class="font-bold text-sm">Combine Workouts</span>
+        <button onclick="confirmMergeWorkouts()" ${!target ? 'disabled' : ''} class="px-3.5 py-1.5 rounded-full text-xs font-bold text-white disabled:opacity-40" style="background: var(--iron-success);">Combine</button>`;
+
+      let previewHTML = '';
+      if (target) {
+        const [earlier, later] = [source, target].sort((a, b) => new Date(a.startedAt) - new Date(b.startedAt));
+        const minStart = Math.min(new Date(earlier.startedAt).getTime(), new Date(later.startedAt).getTime());
+        const maxEnd = Math.max(new Date(earlier.completedAt).getTime(), new Date(later.completedAt).getTime());
+        const combinedEntries = [...earlier.entries, ...later.entries];
+        const combined = {
+          startedAt: new Date(minStart).toISOString(),
+          completedAt: new Date(maxEnd).toISOString(),
+          entries: combinedEntries,
+        };
+        const chosenTitle = mergingTitleChoice === 'later' ? later.title : earlier.title;
+        previewHTML = `
+          <div class="bg-[var(--card)] border rounded-2xl p-3.5 space-y-2.5" style="border-color: var(--iron-accent-border);">
+            <div class="text-xs font-bold uppercase tracking-wider" style="color: var(--iron-accent);">Combined Preview</div>
+            <div class="space-y-1.5">
+              <div class="text-xs text-[var(--muted-foreground)]">Keep title:</div>
+              <div class="grid grid-cols-2 gap-2">
+                <button onclick="setMergeTitleChoice('earlier')" class="px-2.5 py-2 rounded-xl text-xs font-semibold truncate"
+                  style="${mergingTitleChoice !== 'later' ? 'background: var(--iron-accent); color:#fff;' : 'background:var(--background); border:1px solid var(--border);'}">${esc(earlier.title)}</button>
+                <button onclick="setMergeTitleChoice('later')" class="px-2.5 py-2 rounded-xl text-xs font-semibold truncate"
+                  style="${mergingTitleChoice === 'later' ? 'background: var(--iron-accent); color:#fff;' : 'background:var(--background); border:1px solid var(--border);'}">${esc(later.title)}</button>
+              </div>
+            </div>
+            <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs font-semibold text-[var(--muted-foreground)] tabular">
+              ${fmtWorkoutStatsHTML(combined, unit, distUnit)}
+            </div>
+            <div class="text-xs text-[var(--muted-foreground)]">${combinedEntries.length} exercise${combinedEntries.length === 1 ? '' : 's'}: ${esc(combinedEntries.map(e => e.nameSnapshot).join(' → ') || 'None')}</div>
+            <div class="text-xs text-[var(--muted-foreground)]">Merges chronologically and saves as <strong>${esc(chosenTitle)}</strong>. All notes &amp; sets are kept.</div>
+          </div>
+          <button onclick="confirmMergeWorkouts()" class="w-full py-3 rounded-2xl text-white font-bold text-sm" style="background: var(--iron-success);">Combine Workouts</button>`;
+      }
+
+      body.innerHTML = `
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-3 space-y-1 text-xs">
+          <div class="text-[var(--muted-foreground)]">Combining with:</div>
+          <div class="text-sm font-bold truncate">${esc(source.title)}</div>
+          <div class="text-[var(--muted-foreground)]">${fmtWorkoutDate(source.completedAt)} · ${source.entries.length} exercise${source.entries.length === 1 ? '' : 's'}</div>
+        </div>
+
+        ${previewHTML}
+
+        <div class="space-y-2">
+          <div class="text-xs font-bold uppercase tracking-wider text-[var(--muted-foreground)] px-1">Pick workout to combine</div>
+          ${candidates.length === 0
+            ? `<div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 text-xs text-[var(--muted-foreground)] text-center">No other finished workouts found.</div>`
+            : `<div class="space-y-2">
+                ${candidates.map(c => {
+                  const sel = mergingTargetId === c.id;
+                  const sameDay = isSameLocalDay(source.startedAt, c.startedAt);
+                  const preview = c.entries.slice(0, 4).map(e => e.nameSnapshot).join(' • ');
+                  return `
+                    <button onclick="selectMergeTarget('${c.id}')" class="w-full text-left bg-[var(--card)] border rounded-2xl p-3 space-y-1 transition"
+                      style="border-color: ${sel ? 'var(--iron-accent)' : 'var(--border)'}; background: ${sel ? 'var(--iron-accent-soft)' : 'var(--card)'};">
+                      <div class="flex items-center justify-between gap-2">
+                        <span class="font-semibold text-sm truncate">${esc(c.title)}</span>
+                        <span class="text-xs font-semibold shrink-0" style="color:${sameDay ? 'var(--iron-accent)' : 'var(--muted-foreground)'};">${sameDay ? 'Same day' : fmtDayShort(c.completedAt)}</span>
+                      </div>
+                      <div class="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-[var(--muted-foreground)] tabular">
+                        ${fmtWorkoutStatsHTML(c, unit, distUnit)}
+                      </div>
+                      ${preview ? `<div class="text-xs text-[var(--muted-foreground)] truncate">${esc(preview)}</div>` : ''}
+                    </button>`;
+                }).join('')}
+              </div>`}
+        </div>
       `;
     } else if (activeModal === 'exercisePicker') {
       hdr.innerHTML = `
-        <button onclick="openActiveWorkout()" class="text-sm font-medium text-[var(--muted-foreground)]">Cancel</button>
+        <button onclick="returnFromExercisePicker()" class="text-sm font-medium text-[var(--muted-foreground)]">Cancel</button>
         <span class="font-bold text-sm">Add Exercise</span>
         <div class="flex items-center gap-2">
           <button onclick="openAddExercise(true)" class="p-1.5 rounded-lg bg-[var(--card)] border border-[var(--border)]" aria-label="Create exercise">
@@ -1485,7 +1672,7 @@
   };
 
   window.openSettings = () => { activeModal = 'settings'; renderModal(); };
-  window.closeModal = () => { activeModal = null; renderModal(); renderMiniBar(); };
+  window.closeModal = () => { activeModal = null; mergingSourceId = null; mergingTargetId = null; renderModal(); renderMiniBar(); };
   window.setWeightUnit = (unit) => { state.weightUnit = unit; saveState(); render(); };
   window.setDistanceUnit = (unit) => { state.distanceUnit = unit; saveState(); render(); };
 
@@ -1567,17 +1754,137 @@
     render();
   };
 
-  window.updateActiveField = (field, value) => {
-    if (!state.activeWorkout) return;
-    state.activeWorkout[field] = value;
+  window.openEditWorkout = (id) => {
+    const src = state.workouts.find(w => w.id === id);
+    if (!src) return;
+    editingWorkoutId = id;
+    editingWorkoutDraft = JSON.parse(JSON.stringify(src));
+    pickerReturnModal = 'editWorkout';
+    activeModal = 'editWorkout';
+    renderModal();
+  };
+
+  window.cancelEditWorkout = () => {
+    editingWorkoutId = null;
+    editingWorkoutDraft = null;
+    pickerReturnModal = 'activeWorkout';
+    activeModal = null;
+    renderModal();
+    renderMiniBar();
+  };
+
+  window.updateEditWorkoutTime = (field, val) => {
+    if (!editingWorkoutDraft) return;
+    const iso = fromDateTimeLocalValue(val, editingWorkoutDraft[field]);
+    editingWorkoutDraft[field] = iso;
+    const s = new Date(editingWorkoutDraft.startedAt).getTime();
+    const e = new Date(editingWorkoutDraft.completedAt).getTime();
+    if (field === 'startedAt' && e < s) editingWorkoutDraft.completedAt = editingWorkoutDraft.startedAt;
+    if (field === 'completedAt' && e < s) editingWorkoutDraft.startedAt = editingWorkoutDraft.completedAt;
+    updateLiveStatsDOM();
+  };
+
+  window.saveEditWorkout = () => {
+    if (!editingWorkoutId || !editingWorkoutDraft) return;
+    const idx = state.workouts.findIndex(w => w.id === editingWorkoutId);
+    if (idx === -1) { window.cancelEditWorkout(); return; }
+    const s = new Date(editingWorkoutDraft.startedAt).getTime();
+    const e = new Date(editingWorkoutDraft.completedAt).getTime();
+    if (e < s) editingWorkoutDraft.completedAt = editingWorkoutDraft.startedAt;
+    editingWorkoutDraft.title = (editingWorkoutDraft.title || '').trim() || 'Workout';
+    state.workouts[idx] = editingWorkoutDraft;
+    editingWorkoutId = null;
+    editingWorkoutDraft = null;
+    pickerReturnModal = 'activeWorkout';
+    activeModal = null;
     saveState();
+    showToast('Workout updated');
+    render();
+  };
+
+  window.deleteFromEditWorkout = () => {
+    if (!editingWorkoutId) return;
+    if (!confirm('Delete this workout from history?')) return;
+    state.workouts = state.workouts.filter(w => w.id !== editingWorkoutId);
+    if (historyDetailId === editingWorkoutId) historyDetailId = null;
+    editingWorkoutId = null;
+    editingWorkoutDraft = null;
+    pickerReturnModal = 'activeWorkout';
+    activeModal = null;
+    saveState();
+    showToast('Workout deleted');
+    render();
+  };
+
+  window.openMergeWorkout = (sourceId) => {
+    mergingSourceId = sourceId;
+    mergingTargetId = null;
+    mergingTitleChoice = 'earlier';
+    activeModal = 'mergeWorkout';
+    renderModal();
+  };
+
+  window.selectMergeTarget = (targetId) => {
+    mergingTargetId = targetId;
+    mergingTitleChoice = 'earlier';
+    renderModal();
+  };
+
+  window.setMergeTitleChoice = (choice) => {
+    mergingTitleChoice = choice === 'later' ? 'later' : 'earlier';
+    renderModal();
+  };
+
+  window.confirmMergeWorkouts = () => {
+    if (!mergingSourceId || !mergingTargetId) return;
+    const a = state.workouts.find(w => w.id === mergingSourceId);
+    const b = state.workouts.find(w => w.id === mergingTargetId);
+    if (!a || !b || a.id === b.id) return;
+
+    const [earlier, later] = [a, b].sort((x, y) => new Date(x.startedAt) - new Date(y.startedAt));
+    const minStart = Math.min(new Date(earlier.startedAt).getTime(), new Date(later.startedAt).getTime());
+    const maxEnd = Math.max(new Date(earlier.completedAt).getTime(), new Date(later.completedAt).getTime());
+    const mergedNotes = [earlier.notes, later.notes].map(s => String(s || '').trim()).filter(Boolean).join('\n');
+
+    const merged = {
+      id: earlier.id,
+      title: (mergingTitleChoice === 'later' ? later.title : earlier.title) || 'Workout',
+      startedAt: new Date(minStart).toISOString(),
+      completedAt: new Date(maxEnd).toISOString(),
+      notes: mergedNotes,
+      entries: JSON.parse(JSON.stringify([...earlier.entries, ...later.entries])),
+    };
+
+    state.workouts = state.workouts
+      .filter(w => w.id !== later.id)
+      .map(w => (w.id === earlier.id ? merged : w));
+    historyDetailId = merged.id;
+    mergingSourceId = null;
+    mergingTargetId = null;
+    activeModal = null;
+    saveState();
+    showToast('Workouts combined');
+    render();
+  };
+
+  window.updateActiveField = (field, value) => {
+    const w = getEditorWorkout();
+    if (!w) return;
+    w[field] = value;
+    saveEditorIfLive();
   };
 
   window.openExercisePicker = () => {
+    pickerReturnModal = activeModal === 'editWorkout' ? 'editWorkout' : 'activeWorkout';
     pickerSearch = '';
     pickerGroup = null;
     pickerSelected = new Set();
     activeModal = 'exercisePicker';
+    renderModal();
+  };
+
+  window.returnFromExercisePicker = () => {
+    activeModal = pickerReturnModal === 'editWorkout' && editingWorkoutDraft ? 'editWorkout' : 'activeWorkout';
     renderModal();
   };
 
@@ -1597,12 +1904,14 @@
   };
 
   window.confirmPickerSelection = () => {
-    if (!state.activeWorkout || pickerSelected.size === 0) return;
+    const w = getEditorWorkout();
+    if (!w || pickerSelected.size === 0) return;
+    const editing = isEditingFinished();
     const distUnit = state.distanceUnit || 'mi';
     for (const id of pickerSelected) {
       const ex = findExercise(id);
       if (!ex) continue;
-      const prev = previousSetsFor(ex.name, ex.id, state.activeWorkout.id);
+      const prev = previousSetsFor(ex.name, ex.id, w.id);
       const sets = prev.length
         ? prev.map(p => ({
             id: uid(),
@@ -1613,7 +1922,7 @@
             distance: Number(p.distance) || 0,
             distanceUnit: p.distanceUnit || distUnit,
             setType: p.setType || 'working',
-            isCompleted: false,
+            isCompleted: editing,
           }))
         : [{
             id: uid(),
@@ -1624,9 +1933,9 @@
             distance: 0,
             distanceUnit: distUnit,
             setType: 'working',
-            isCompleted: false,
+            isCompleted: editing,
           }];
-      state.activeWorkout.entries.push({
+      w.entries.push({
         id: uid(),
         exerciseId: ex.id,
         nameSnapshot: ex.name,
@@ -1635,13 +1944,14 @@
         sets,
       });
     }
-    saveState();
-    activeModal = 'activeWorkout';
+    saveEditorIfLive();
+    activeModal = editing ? 'editWorkout' : 'activeWorkout';
     render();
   };
 
   window.addSet = (entryId) => {
-    const entry = state.activeWorkout?.entries.find(e => e.id === entryId);
+    const w = getEditorWorkout();
+    const entry = w?.entries.find(e => e.id === entryId);
     if (!entry) return;
     const last = entry.sets[entry.sets.length - 1];
     const distUnit = state.distanceUnit || 'mi';
@@ -1654,22 +1964,22 @@
       distance: last ? (Number(last.distance) || 0) : 0,
       distanceUnit: last ? (last.distanceUnit || distUnit) : distUnit,
       setType: last && last.setType !== 'warmup' ? last.setType : 'working',
-      isCompleted: false,
+      isCompleted: isEditingFinished(),
     });
-    saveState();
+    saveEditorIfLive();
     renderModal();
   };
 
   window.deleteSet = (entryId, setId) => {
-    const entry = state.activeWorkout?.entries.find(e => e.id === entryId);
+    const entry = getEditorWorkout()?.entries.find(e => e.id === entryId);
     if (!entry) return;
     entry.sets = entry.sets.filter(s => s.id !== setId);
-    saveState();
+    saveEditorIfLive();
     renderModal();
   };
 
   window.updateSetWeight = (entryId, setId, raw) => {
-    const s = state.activeWorkout?.entries.find(e => e.id === entryId)?.sets.find(x => x.id === setId);
+    const s = getEditorWorkout()?.entries.find(e => e.id === entryId)?.sets.find(x => x.id === setId);
     if (!s) return;
     const clean = raw.trim().replace(',', '.');
     if (clean === '') { s.weight = 0; s.unit = state.weightUnit; }
@@ -1677,16 +1987,16 @@
       const n = Number(clean);
       if (!Number.isNaN(n) && n >= 0) { s.weight = n; s.unit = state.weightUnit; }
     }
-    saveState();
+    saveEditorIfLive();
     updateLiveStatsDOM();
   };
 
   window.updateSetReps = (entryId, setId, raw) => {
-    const s = state.activeWorkout?.entries.find(e => e.id === entryId)?.sets.find(x => x.id === setId);
+    const s = getEditorWorkout()?.entries.find(e => e.id === entryId)?.sets.find(x => x.id === setId);
     if (!s) return;
     const digits = raw.replace(/\D/g, '');
     s.reps = digits ? parseInt(digits, 10) : 0;
-    saveState();
+    saveEditorIfLive();
     updateLiveStatsDOM();
   };
 
@@ -1700,11 +2010,11 @@
   }
 
   window.setCardioSetUnit = (entryId, setId, newUnit) => {
-    const s = state.activeWorkout?.entries.find(e => e.id === entryId)?.sets.find(x => x.id === setId);
+    const s = getEditorWorkout()?.entries.find(e => e.id === entryId)?.sets.find(x => x.id === setId);
     if (!s) return;
     const u = normalizeDistUnit(newUnit);
     s.distanceUnit = u;
-    saveState();
+    saveEditorIfLive();
     const seg = document.getElementById(`dist-seg-${setId}`);
     if (seg) {
       seg.querySelectorAll('.dist-unit-btn').forEach(btn => {
@@ -1718,20 +2028,20 @@
   };
 
   window.updateCardioTime = (entryId, setId) => {
-    const s = state.activeWorkout?.entries.find(e => e.id === entryId)?.sets.find(x => x.id === setId);
+    const s = getEditorWorkout()?.entries.find(e => e.id === entryId)?.sets.find(x => x.id === setId);
     if (!s) return;
     const minRaw = (document.getElementById(`cardio-min-${setId}`)?.value || '').replace(/\D/g, '');
     const secRaw = (document.getElementById(`cardio-sec-${setId}`)?.value || '').replace(/\D/g, '');
     const mins = minRaw ? parseInt(minRaw, 10) : 0;
     const secs = secRaw ? parseInt(secRaw, 10) : 0;
     s.durationSec = Math.max(0, mins * 60 + secs);
-    saveState();
+    saveEditorIfLive();
     updateCardioPaceDOM(s);
     updateLiveStatsDOM();
   };
 
   window.updateCardioDistance = (entryId, setId, raw) => {
-    const s = state.activeWorkout?.entries.find(e => e.id === entryId)?.sets.find(x => x.id === setId);
+    const s = getEditorWorkout()?.entries.find(e => e.id === entryId)?.sets.find(x => x.id === setId);
     if (!s) return;
     const sUnit = normalizeDistUnit(s.distanceUnit || state.distanceUnit || 'mi');
     const clean = raw.trim().replace(',', '.');
@@ -1740,49 +2050,50 @@
       const n = Number(clean);
       if (!Number.isNaN(n) && n >= 0) { s.distance = n; s.distanceUnit = sUnit; }
     }
-    saveState();
+    saveEditorIfLive();
     updateCardioPaceDOM(s);
     updateLiveStatsDOM();
   };
 
   window.applyPrevious = (entryId, setId, weight, unit, reps) => {
-    const s = state.activeWorkout?.entries.find(e => e.id === entryId)?.sets.find(x => x.id === setId);
+    const s = getEditorWorkout()?.entries.find(e => e.id === entryId)?.sets.find(x => x.id === setId);
     if (!s) return;
     s.weight = weight;
     s.unit = unit;
     s.reps = reps;
-    saveState();
+    saveEditorIfLive();
     renderModal();
   };
 
   window.applyPreviousCardio = (entryId, setId, durationSec, distance, distanceUnit) => {
-    const s = state.activeWorkout?.entries.find(e => e.id === entryId)?.sets.find(x => x.id === setId);
+    const s = getEditorWorkout()?.entries.find(e => e.id === entryId)?.sets.find(x => x.id === setId);
     if (!s) return;
     s.durationSec = Number(durationSec) || 0;
     s.distance = Number(distance) || 0;
     s.distanceUnit = distanceUnit || state.distanceUnit || 'mi';
-    saveState();
+    saveEditorIfLive();
     renderModal();
   };
 
   window.cycleSetType = (entryId, setId) => {
-    const s = state.activeWorkout?.entries.find(e => e.id === entryId)?.sets.find(x => x.id === setId);
+    const s = getEditorWorkout()?.entries.find(e => e.id === entryId)?.sets.find(x => x.id === setId);
     if (!s) return;
     const idx = SET_TYPES.findIndex(t => t.id === s.setType);
     s.setType = SET_TYPES[(idx + 1) % SET_TYPES.length].id;
-    saveState();
+    saveEditorIfLive();
     renderModal();
   };
 
   window.toggleSetComplete = (entryId, setId) => {
-    const entry = state.activeWorkout?.entries.find(e => e.id === entryId);
+    const w = getEditorWorkout();
+    const entry = w?.entries.find(e => e.id === entryId);
     const s = entry?.sets.find(x => x.id === setId);
     if (!s || !entry) return;
     if (!s.isCompleted) {
       if (isCardioEntry(entry)) {
         if ((Number(s.durationSec) || 0) === 0 && (Number(s.distance) || 0) === 0) {
           const sIdx = entry.sets.findIndex(x => x.id === setId);
-          const prev = previousSetsFor(entry.nameSnapshot, entry.exerciseId, state.activeWorkout.id)[sIdx];
+          const prev = previousSetsFor(entry.nameSnapshot, entry.exerciseId, w.id)[sIdx];
           if (prev) {
             s.durationSec = Number(prev.durationSec) || 0;
             s.distance = Number(prev.distance) || 0;
@@ -1791,7 +2102,7 @@
         }
       } else if (s.weight === 0 && s.reps === 0) {
         const sIdx = entry.sets.findIndex(x => x.id === setId);
-        const prev = previousSetsFor(entry.nameSnapshot, entry.exerciseId, state.activeWorkout.id)[sIdx];
+        const prev = previousSetsFor(entry.nameSnapshot, entry.exerciseId, w.id)[sIdx];
         if (prev) { s.weight = prev.weight; s.unit = prev.unit; s.reps = prev.reps; }
       }
       s.isCompleted = true;
@@ -1799,7 +2110,7 @@
     } else {
       s.isCompleted = false;
     }
-    saveState();
+    saveEditorIfLive();
     renderModal();
   };
 
@@ -1810,27 +2121,28 @@
   };
 
   window.updateEntryNote = (entryId, val) => {
-    const entry = state.activeWorkout?.entries.find(e => e.id === entryId);
+    const entry = getEditorWorkout()?.entries.find(e => e.id === entryId);
     if (!entry) return;
     entry.notes = val;
-    saveState();
+    saveEditorIfLive();
   };
 
   window.moveEntry = (entryId, dir) => {
-    const arr = state.activeWorkout?.entries;
+    const arr = getEditorWorkout()?.entries;
     if (!arr) return;
     const i = arr.findIndex(e => e.id === entryId);
     const j = i + dir;
     if (i < 0 || j < 0 || j >= arr.length) return;
     [arr[i], arr[j]] = [arr[j], arr[i]];
-    saveState();
+    saveEditorIfLive();
     renderModal();
   };
 
   window.removeEntry = (entryId) => {
-    if (!state.activeWorkout) return;
-    state.activeWorkout.entries = state.activeWorkout.entries.filter(e => e.id !== entryId);
-    saveState();
+    const w = getEditorWorkout();
+    if (!w) return;
+    w.entries = w.entries.filter(e => e.id !== entryId);
+    saveEditorIfLive();
     renderModal();
   };
 
